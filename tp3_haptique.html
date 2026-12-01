@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TP3 - Haptique et audio spatial</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 14px auto; padding: 0 10px; max-width: 900px; font-size: 17px; }
+    h2 { margin-top: 26px; }
+    button { font-size: 17px; padding: 10px 14px; margin: 4px 4px 4px 0; border-radius: 8px; border: 0; background: #1565c0; color: #fff; }
+    button.sec { background: #546e7a; }
+    input[type=range] { width: 100%; }
+    #flash { width: 100%; height: 60px; background: #ddd; border-radius: 8px; margin: 8px 0; transition: background .08s; }
+    pre { background: #eceff1; padding: 10px; border-radius: 8px; font-size: 14px; white-space: pre-wrap; }
+  </style>
+</head>
+<body>
+  <h1>Haptique et audio spatial</h1>
+  <p id="support"></p>
+
+  <h2>A. Motifs de vibration</h2>
+  <button data-v="30">Tic (30 ms)</button>
+  <button data-v="40,60,40">Validation</button>
+  <button data-v="200,100,200,100,200">Alerte</button>
+  <button data-v="15,30,25,30,40,30,60">Rampe</button>
+  <p>Collision : vitesse <b id="vit">1.5</b> m/s
+    <input type="range" id="vitesse" min="0.2" max="3" step="0.1" value="1.5">
+    <button id="bColl">Heurter</button>
+  </p>
+
+  <h2>B. Audio spatial (mettez des écouteurs)</h2>
+  <p>Azimut : <b id="azVal">0</b>° (-90 = gauche, 0 = devant, +90 = droite)</p>
+  <input type="range" id="az" min="-90" max="90" step="5" value="0">
+  <button id="bSon">Jouer le son</button>
+  <h3>Jeu de localisation</h3>
+  <p>Fermez les yeux : écoutez le son, puis choisissez sa direction.</p>
+  <button id="bJeu">Nouveau son mystère</button>
+  <button class="sec" data-rep="-60">Gauche</button>
+  <button class="sec" data-rep="0">Devant</button>
+  <button class="sec" data-rep="60">Droite</button>
+  <pre id="scoreJeu">Score : 0 / 0</pre>
+
+  <h2>C. Synchronisation son / vibration / image</h2>
+  <p>Décalage de la vibration : <b id="dec">0</b> ms après le son</p>
+  <input type="range" id="decalage" min="0" max="300" step="10" value="0">
+  <button id="bSync">Déclencher</button>
+  <div id="flash"></div>
+  <p>Notez à partir de quel décalage vous percevez deux événements.</p>
+
+  <script>
+    const $ = id => document.getElementById(id);
+    $('support').textContent = navigator.vibrate
+      ? 'Vibration : disponible sur ce téléphone.'
+      : 'Vibration : non disponible. Un flash visuel remplace le retour tactile.';
+
+    function vibrer(motif) {
+      if (navigator.vibrate) {
+        navigator.vibrate(motif);
+      } else {
+        $('flash').style.background = '#ffb300';
+        setTimeout(() => $('flash').style.background = '#ddd', 150);
+      }
+    }
+    document.querySelectorAll('[data-v]').forEach(bouton => {
+      bouton.onclick = () => vibrer(bouton.dataset.v.split(',').map(Number));
+    });
+    $('vitesse').oninput = evenement => $('vit').textContent = evenement.target.value;
+    $('bColl').onclick = () => {
+      const vitesse = Number($('vitesse').value);
+      // La vibration Web règle ici la durée (15 à 100 ms), pas son intensité.
+      const duree = Math.round(15 + 85 * Math.min(1, vitesse / 3));
+      vibrer(duree);
+    };
+
+    let contexteAudio = null;
+    function audio() {
+      contexteAudio = contexteAudio || new (window.AudioContext || window.webkitAudioContext)();
+      if (contexteAudio.state === 'suspended') contexteAudio.resume();
+      return contexteAudio;
+    }
+    function jouerSon(azimutDegres) {
+      const contexte = audio();
+      const panoramique = contexte.createPanner();
+      panoramique.panningModel = 'HRTF';
+      panoramique.distanceModel = 'inverse';
+      const angle = azimutDegres * Math.PI / 180;
+      const distance = 2;
+      panoramique.positionX.value = distance * Math.sin(angle);
+      panoramique.positionY.value = 0;
+      panoramique.positionZ.value = -distance * Math.cos(angle);
+      const oscillateur = contexte.createOscillator();
+      const gain = contexte.createGain();
+      oscillateur.type = 'sawtooth';
+      oscillateur.frequency.value = 330;
+      gain.gain.setValueAtTime(0.0001, contexte.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.18, contexte.currentTime + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, contexte.currentTime + 0.6);
+      oscillateur.connect(gain);
+      gain.connect(panoramique);
+      panoramique.connect(contexte.destination);
+      oscillateur.start();
+      oscillateur.stop(contexte.currentTime + 0.65);
+    }
+    $('az').oninput = evenement => $('azVal').textContent = evenement.target.value;
+    $('bSon').onclick = () => jouerSon(Number($('az').value));
+
+    let mystere = null;
+    let essais = 0;
+    let bonnesReponses = 0;
+    $('bJeu').onclick = () => {
+      mystere = [-60, 0, 60][Math.floor(Math.random() * 3)];
+      jouerSon(mystere);
+    };
+    document.querySelectorAll('[data-rep]').forEach(bouton => {
+      bouton.onclick = () => {
+        if (mystere === null) return;
+        essais++;
+        const reponse = Number(bouton.dataset.rep);
+        if (reponse === mystere) bonnesReponses++;
+        const direction = mystere < 0 ? 'gauche' : mystere > 0 ? 'droite' : 'devant';
+        $('scoreJeu').textContent = `Score : ${bonnesReponses} / ${essais} (${reponse === mystere ? 'juste' : `c'était ${direction}`})`;
+        mystere = null;
+      };
+    });
+
+    $('decalage').oninput = evenement => $('dec').textContent = evenement.target.value;
+    $('bSync').onclick = () => {
+      const decalage = Number($('decalage').value);
+      jouerSon(0);
+      $('flash').style.background = '#00c853';
+      setTimeout(() => $('flash').style.background = '#ddd', 200);
+      setTimeout(() => vibrer(60), decalage);
+    };
+  </script>
+</body>
+</html>
