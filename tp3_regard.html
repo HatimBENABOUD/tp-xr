@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TP3 - Sélection par le regard</title>
+  <script src="https://cdn.jsdelivr.net/npm/aframe@1.7.1/dist/aframe-v1.7.1.min.js"></script>
+  <style>
+    html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; font-family: system-ui, sans-serif; }
+    #barre { position: fixed; top: 6px; left: 6px; right: 6px; z-index: 10; display: flex; gap: 6px; flex-wrap: wrap; }
+    #barre button { font-size: 14px; padding: 10px 12px; border: 0; border-radius: 8px; color: #fff; background: #455a64; }
+    #barre button.actif { background: #1565c0; }
+    #etat { position: fixed; bottom: 8px; left: 8px; right: 8px; z-index: 10; color: #fff;
+      font-weight: 700; text-shadow: 0 1px 5px #000; pointer-events: none; }
+  </style>
+</head>
+<body>
+  <div id="barre">
+    <button id="mA">Mode A : regard seul (1 s)</button>
+    <button id="mB" class="actif">Mode B : regard + toucher</button>
+    <button id="test">Test Midas 20 s</button>
+  </div>
+  <div id="etat">Mode B actif.</div>
+
+  <a-scene vr-mode-ui="enabled: false">
+    <a-sky color="#1f2a36"></a-sky>
+    <a-entity id="boutons"></a-entity>
+    <a-entity camera position="0 1.6 0" look-controls>
+      <a-entity id="curseur" cursor="fuse: false; fuseTimeout: 1000" raycaster="objects: .bouton; far: 10"
+        position="0 0 -1" geometry="primitive: ring; radiusInner: 0.012; radiusOuter: 0.02"
+        material="color: #fff; shader: flat"></a-entity>
+    </a-entity>
+  </a-scene>
+
+  <script>
+    const params = new URLSearchParams(location.search);
+    const TAILLE_DEG = Math.max(0.5, Math.min(10, parseFloat(params.get('deg') || '3')));
+    const DIST = 2;
+    const DWELL_MS = 1000;
+    const tailleM = 2 * DIST * Math.tan((TAILLE_DEG * Math.PI / 180) / 2);
+    const DEFINITIONS = [
+      { nom: 'Suivant', azimut: -24, couleur: '#2e7d32' },
+      { nom: 'Précédent', azimut: -8, couleur: '#1565c0' },
+      { nom: 'Aide', azimut: 8, couleur: '#f9a825' },
+      { nom: 'SUPPRIMER', azimut: 24, couleur: '#c62828' }
+    ];
+    const conteneur = document.getElementById('boutons');
+    DEFINITIONS.forEach(def => {
+      const angle = def.azimut * Math.PI / 180;
+      const bouton = document.createElement('a-plane');
+      bouton.classList.add('bouton');
+      bouton.setAttribute('data-nom', def.nom);
+      bouton.setAttribute('width', tailleM);
+      bouton.setAttribute('height', tailleM);
+      bouton.setAttribute('position', { x: DIST * Math.sin(angle), y: 1.6, z: -DIST * Math.cos(angle) });
+      bouton.setAttribute('rotation', { x: 0, y: -def.azimut, z: 0 });
+      bouton.setAttribute('material', `color: ${def.couleur}; shader: flat`);
+      const texte = document.createElement('a-text');
+      texte.setAttribute('value', def.nom);
+      texte.setAttribute('align', 'center');
+      texte.setAttribute('width', Math.max(tailleM * 3, 0.6));
+      texte.setAttribute('position', { x: 0, y: -tailleM / 2 - 0.06, z: 0.01 });
+      bouton.appendChild(texte);
+      conteneur.appendChild(bouton);
+    });
+
+    const curseur = document.getElementById('curseur');
+    const etat = document.getElementById('etat');
+    let mode = 'B';
+    let dernierAppui = -Infinity;
+    let debutFuse = null;
+    let activations = 0;
+    let testActif = false;
+
+    ['touchstart', 'mousedown'].forEach(type => window.addEventListener(type, () => {
+      dernierAppui = performance.now();
+    }, true));
+
+    function choisirMode(nouveauMode) {
+      mode = nouveauMode;
+      curseur.setAttribute('cursor', { fuse: mode === 'A', fuseTimeout: DWELL_MS });
+      document.getElementById('mA').classList.toggle('actif', mode === 'A');
+      document.getElementById('mB').classList.toggle('actif', mode === 'B');
+      etat.textContent = mode === 'A'
+        ? 'Mode A : gardez le regard immobile sur un bouton pendant 1 seconde.'
+        : 'Mode B : visez un bouton puis touchez brièvement l’écran.';
+    }
+    document.getElementById('mA').onclick = () => choisirMode('A');
+    document.getElementById('mB').onclick = () => choisirMode('B');
+
+    curseur.addEventListener('fusing', () => { debutFuse = performance.now(); });
+    ['mouseleave', 'click'].forEach(type => curseur.addEventListener(type, () => {
+      debutFuse = null;
+      curseur.object3D.scale.set(1, 1, 1);
+    }));
+    setInterval(() => {
+      if (debutFuse !== null) {
+        const progression = Math.min(1, (performance.now() - debutFuse) / DWELL_MS);
+        const echelle = 1 - 0.7 * progression;
+        curseur.object3D.scale.set(echelle, echelle, 1);
+      }
+    }, 16);
+
+    curseur.addEventListener('click', evenement => {
+      const element = evenement.detail.intersectedEl;
+      if (!element || !element.classList.contains('bouton')) return;
+      const estToucher = performance.now() - dernierAppui < 250;
+      if (mode === 'A' && estToucher) return;
+      if (mode === 'B' && !estToucher) return;
+      activations++;
+      element.setAttribute('material', 'opacity', 0.3);
+      setTimeout(() => element.setAttribute('material', 'opacity', 1), 250);
+      if (navigator.vibrate) navigator.vibrate(30);
+      etat.textContent = `Activé : ${element.getAttribute('data-nom')}` +
+        (element.getAttribute('data-nom') === 'SUPPRIMER' ? ' (action destructrice !)' : '') +
+        ` | total ${activations}`;
+    });
+
+    document.getElementById('test').onclick = () => {
+      if (testActif) return;
+      testActif = true;
+      activations = 0;
+      let secondes = 20;
+      etat.textContent = `TEST MIDAS : lisez les libellés sans agir (${secondes} s).`;
+      const minuterie = setInterval(() => {
+        secondes--;
+        if (secondes <= 0) {
+          clearInterval(minuterie);
+          testActif = false;
+          etat.textContent = `Mode ${mode} (${TAILLE_DEG}°) : ${activations} activation(s) involontaire(s) en 20 s.`;
+          console.log('MIDAS', { mode, degres: TAILLE_DEG, involontaires: activations });
+        } else {
+          etat.textContent = `TEST MIDAS : lisez les libellés sans agir (${secondes} s).`;
+        }
+      }, 1000);
+    };
+  </script>
+</body>
+</html>
