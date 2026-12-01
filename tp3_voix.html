@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TP3 - Commandes vocales</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { font-family: system-ui, sans-serif; margin: 14px auto; padding: 0 10px; max-width: 850px; font-size: 17px; }
+    button { font-size: 17px; padding: 10px 14px; margin: 4px 4px 4px 0; border: 0; border-radius: 8px; background: #1565c0; color: #fff; }
+    button.sec { background: #546e7a; }
+    button:disabled { opacity: .5; }
+    #micro { background: #c62828; }
+    #procedure { background: #263238; color: #fff; padding: 12px; border-radius: 10px; }
+    #procedure li { padding: 4px 2px; }
+    #procedure li.actuelle { color: #ffd54f; font-weight: bold; }
+    pre { background: #eceff1; padding: 10px; border-radius: 8px; font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
+    input[type=text] { font-size: 17px; padding: 8px; width: min(100%, 520px); }
+    .note { padding: 10px; background: #fff3cd; border-left: 4px solid #e0a800; color: #332701; }
+  </style>
+</head>
+<body>
+  <h2>Assistant de maintenance (voix)</h2>
+  <div id="procedure"><b>Procédure : remplacer le filtre</b><ol id="etapes"></ol></div>
+  <p><button id="micro">Appuyer pour parler</button> <span id="indicateur">Micro éteint</span></p>
+  <p class="note">Avant d'activer le micro : la reconnaissance vocale peut transmettre l'audio à un service en ligne selon le navigateur. N'énoncez aucune information personnelle ou confidentielle.</p>
+  <p>Commandes : <i>suivant, précédent, valide, annule, aide, montre-moi la vis du capot</i></p>
+  <p><b>Repli sans micro :</b><br>
+    <button class="sec" data-cmd="PRECEDENT">Précédent</button>
+    <button class="sec" data-cmd="SUIVANT">Suivant</button>
+    <button class="sec" data-cmd="AIDE">Aide</button>
+  </p>
+  <p>Simuler une phrase :<br>
+    <input type="text" id="simu" placeholder="ex : montre-moi la vis du capot">
+    <button class="sec" id="bSimu">Envoyer</button>
+  </p>
+  <h3>Ce que le système a compris</h3>
+  <pre id="resultat">-</pre>
+  <div id="confirmation" style="display:none">
+    <b id="questionConf"></b><br>
+    <button id="oui">Oui</button> <button id="non" class="sec">Non</button>
+  </div>
+  <h3>Journal</h3><pre id="journal"></pre>
+
+  <script>
+    function normaliser(texte) {
+      return texte.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-z0-9' ]/g, ' ').replace(/\s+/g, ' ').trim();
+    }
+
+    // Dictionnaire enrichi selon la consigne : "passe à la suite" et "j'ai fini".
+    const COMMANDES = [
+      { intention: 'SUIVANT', motifs: ['suivant', 'etape suivante', 'prochaine etape', 'passe a la suite', 'continue'] },
+      { intention: 'PRECEDENT', motifs: ['precedent', 'retour', 'reviens', 'etape precedente'] },
+      { intention: 'VALIDER', motifs: ['valide', 'valider', 'confirme', "c'est fait", "j'ai fini"] },
+      { intention: 'ANNULER', motifs: ['annule', 'annuler', 'stop'] },
+      { intention: 'AIDE', motifs: ['aide', 'au secours', 'je suis bloque'] }
+    ];
+
+    function comprendre(texte) {
+      const t = normaliser(texte);
+      // Garde-fou : une négation ne doit jamais devenir une validation.
+      if (/(^| )(ne|pas|non)( |$)/.test(t)) return { intention: 'NEGATION', entites: {} };
+      const piece = t.match(/montre(?: moi)? (?:la |le |les |l')?([a-z]+)(?: (?:du|de la|de l'|des) ?([a-z]+))?/);
+      if (piece) return { intention: 'AFFICHER_PIECE', entites: { piece: piece[1], emplacement: piece[2] || null } };
+      for (const commande of COMMANDES) {
+        if (commande.motifs.some(motif => (` ${t} `).includes(` ${motif} `))) {
+          return { intention: commande.intention, entites: {} };
+        }
+      }
+      return { intention: 'INCONNU', entites: {} };
+    }
+
+    const ETAPES = [
+      "Couper l'alimentation", 'Ouvrir le capot', "Retirer l'ancien filtre",
+      'Installer le filtre neuf', 'Refermer et remettre sous tension'
+    ];
+    let etapeCourante = 0;
+    const olEtapes = document.getElementById('etapes');
+    const $ = id => document.getElementById(id);
+
+    function afficherEtapes() {
+      olEtapes.innerHTML = ETAPES.map((etape, index) =>
+        `<li class="${index === etapeCourante ? 'actuelle' : ''}">${etape}</li>`).join('');
+    }
+    afficherEtapes();
+
+    function log(message) {
+      $('journal').textContent = `${new Date().toLocaleTimeString()} - ${message}\n` + $('journal').textContent;
+    }
+
+    function executer(intention, entites = {}) {
+      switch (intention) {
+        case 'SUIVANT': etapeCourante = Math.min(ETAPES.length - 1, etapeCourante + 1); break;
+        case 'PRECEDENT': etapeCourante = Math.max(0, etapeCourante - 1); break;
+        case 'VALIDER':
+          log(`Étape ${etapeCourante + 1} validée.`);
+          etapeCourante = Math.min(ETAPES.length - 1, etapeCourante + 1);
+          break;
+        case 'ANNULER': log('Dernière étape annulée.'); etapeCourante = Math.max(0, etapeCourante - 1); break;
+        case 'AIDE': log(`AIDE : "${ETAPES[etapeCourante]}" - voir le schéma de la procédure.`); break;
+        case 'AFFICHER_PIECE': log(`Affichage de : ${entites.piece}${entites.emplacement ? ` (${entites.emplacement})` : ''}`); break;
+      }
+      afficherEtapes();
+    }
+
+    const SEUIL_CONFIANCE = 0.7;
+    let enAttente = null;
+    function traiter(texte, confiance) {
+      const resultat = comprendre(texte);
+      resultat.texte = texte;
+      resultat.confiance = confiance;
+      $('resultat').textContent = JSON.stringify(resultat, null, 2);
+      if (resultat.intention === 'NEGATION') {
+        enAttente = null;
+        $('confirmation').style.display = 'none';
+        log(`Commande négative bloquée : "${texte}". Aucune validation effectuée.`);
+        return;
+      }
+      if (resultat.intention === 'INCONNU') {
+        log(`Non compris : "${texte}". Répétez ou utilisez les boutons.`);
+        return;
+      }
+      if (confiance < SEUIL_CONFIANCE) {
+        enAttente = resultat;
+        $('questionConf').textContent = `J'ai compris "${texte}" (confiance ${confiance.toFixed(2)}). Confirmer ?`;
+        $('confirmation').style.display = 'block';
+      } else {
+        $('confirmation').style.display = 'none';
+        executer(resultat.intention, resultat.entites);
+      }
+    }
+
+    $('oui').onclick = () => {
+      if (enAttente) executer(enAttente.intention, enAttente.entites);
+      enAttente = null; $('confirmation').style.display = 'none';
+    };
+    $('non').onclick = () => {
+      enAttente = null; $('confirmation').style.display = 'none'; log('Commande refusée.');
+    };
+
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    let reconnaissance = null;
+    let ecoute = false;
+    if (!SR) {
+      $('micro').disabled = true;
+      $('indicateur').textContent = 'Reconnaissance vocale non disponible : utilisez les boutons ou la simulation.';
+    } else {
+      reconnaissance = new SR();
+      reconnaissance.lang = 'fr-FR';
+      reconnaissance.continuous = false;
+      reconnaissance.interimResults = false;
+      reconnaissance.maxAlternatives = 3;
+      reconnaissance.onstart = () => {
+        ecoute = true; $('indicateur').textContent = 'JE VOUS ÉCOUTE...'; $('micro').textContent = 'Écoute en cours';
+      };
+      reconnaissance.onend = () => {
+        ecoute = false; $('indicateur').textContent = 'Micro éteint'; $('micro').textContent = 'Appuyer pour parler';
+      };
+      reconnaissance.onresult = evenement => {
+        const principale = evenement.results[0][0];
+        const hypotheses = Array.from(evenement.results[0]).map(a => a.transcript).join(' | ');
+        log('Hypothèses : ' + hypotheses);
+        traiter(principale.transcript, principale.confidence || 0.5);
+      };
+      reconnaissance.onerror = evenement => {
+        const messages = {
+          'no-speech': 'Rien entendu.', 'not-allowed': 'Micro refusé.',
+          'audio-capture': 'Pas de micro.', 'network': 'Réseau indisponible (service vocal en ligne).'
+        };
+        log('Erreur vocale : ' + (messages[evenement.error] || evenement.error));
+      };
+      $('micro').onclick = () => {
+        if (ecoute) reconnaissance.stop();
+        else { try { reconnaissance.start(); } catch (erreur) { log('Impossible de démarrer le micro : ' + erreur.message); } }
+      };
+    }
+
+    document.querySelectorAll('[data-cmd]').forEach(bouton => {
+      bouton.onclick = () => executer(bouton.dataset.cmd, {});
+    });
+    $('bSimu').onclick = () => {
+      const phrase = $('simu').value.trim();
+      if (phrase) traiter(phrase, 0.9);
+    };
+  </script>
+</body>
+</html>
