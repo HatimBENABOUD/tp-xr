@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TP3 - Suivi des mains et pincement</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, sans-serif; background: #111; color: #fff; }
+    #zone { position: relative; width: 100%; max-width: 640px; min-height: 200px; margin: 0 auto; background: #000; }
+    video, canvas { width: 100%; display: block; transform: scaleX(-1); }
+    canvas { position: absolute; top: 0; left: 0; pointer-events: none; }
+    #panneau { max-width: 680px; margin: 0 auto; padding: 12px 14px; font-size: 16px; }
+    #etatPince { font-size: 32px; font-weight: bold; margin: 8px 0; }
+    label { display: block; margin: 10px 0; }
+    button { font-size: 17px; padding: 10px 16px; border-radius: 8px; border: 0; color: #fff; background: #1565c0; }
+    button:disabled { opacity: .55; }
+  </style>
+</head>
+<body>
+  <div id="zone"><video id="video" playsinline muted autoplay></video><canvas id="dessin"></canvas></div>
+  <div id="panneau">
+    <button id="start">Démarrer la caméra</button>
+    <button id="stop" disabled>Arrêter</button>
+    <div id="statut">En attente. Ouvrez cette page en HTTPS et autorisez la caméra.</div>
+    <div id="etatPince">-</div>
+    <div>Ratio pouce-index / paume : <b id="ratio">-</b> | Confiance : <b id="conf">-</b></div>
+    <div>Pincements détectés : <b id="nbPinces">0</b> | Parasites (&lt; 300 ms) : <b id="nbParasites">0</b></div>
+    <label><input type="checkbox" id="hyst" checked> Hystérésis (deux seuils)</label>
+    <label>Seuil d'entrée : <b id="vOn">0.25</b>
+      <input type="range" id="sOn" min="0.10" max="0.60" step="0.01" value="0.25" style="width:100%"></label>
+    <label>Seuil de sortie : <b id="vOff">0.45</b>
+      <input type="range" id="sOff" min="0.10" max="0.80" step="0.01" value="0.45" style="width:100%"></label>
+  </div>
+
+  <script type="module">
+    import { HandLandmarker, FilesetResolver }
+      from 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs';
+
+    const $ = id => document.getElementById(id);
+    const video = $('video');
+    const canvas = $('dessin');
+    const ctx = canvas.getContext('2d');
+    let landmarker = null;
+    let flux = null;
+    let animationId = null;
+    let dernierTempsVideo = -1;
+    const etat = { pince: false, debut: null };
+    let nbPinces = 0;
+    let nbParasites = 0;
+    let tDebutPince = 0;
+
+    function distance(a, b, largeur, hauteur) {
+      return Math.hypot((a.x - b.x) * largeur, (a.y - b.y) * hauteur);
+    }
+    function ratioPincement(points, largeur, hauteur) {
+      const paume = distance(points[0], points[9], largeur, hauteur);
+      return paume > 0 ? distance(points[4], points[8], largeur, hauteur) / paume : 1;
+    }
+    function majPincement(etatPince, ratio, temps, config) {
+      const seuilSortie = config.hysteresie ? config.off : config.on;
+      if (!etatPince.pince) {
+        if (ratio < config.on) {
+          if (etatPince.debut === null) etatPince.debut = temps;
+          if (temps - etatPince.debut >= config.maintienMs) {
+            etatPince.pince = true;
+            etatPince.debut = null;
+            return 'debut';
+          }
+        } else etatPince.debut = null;
+      } else if (ratio > seuilSortie) {
+        etatPince.pince = false;
+        return 'fin';
+      }
+      return null;
+    }
+
+    $('sOn').oninput = e => $('vOn').textContent = e.target.value;
+    $('sOff').oninput = e => $('vOff').textContent = e.target.value;
+
+    async function creerLandmarker() {
+      const fileset = await FilesetResolver.forVisionTasks(
+        'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm');
+      const modele = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
+      try {
+        return await HandLandmarker.createFromOptions(fileset, {
+          baseOptions: { modelAssetPath: modele, delegate: 'GPU' },
+          runningMode: 'VIDEO', numHands: 1
+        });
+      } catch (erreurGPU) {
+        console.warn('GPU indisponible : passage au CPU.', erreurGPU);
+        return await HandLandmarker.createFromOptions(fileset, {
+          baseOptions: { modelAssetPath: modele, delegate: 'CPU' },
+          runningMode: 'VIDEO', numHands: 1
+        });
+      }
+    }
+
+    $('start').onclick = async () => {
+      $('start').disabled = true;
+      try {
+        if (!navigator.mediaDevices?.getUserMedia) throw new Error('Caméra non disponible. Utilisez HTTPS.');
+        $('statut').textContent = 'Demande d’accès à la caméra...';
+        flux = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } }, audio: false
+        });
+        video.srcObject = flux;
+        await video.play();
+        $('statut').textContent = 'Chargement du modèle MediaPipe...';
+        landmarker = await creerLandmarker();
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
+        $('statut').textContent = 'Montrez votre main à la caméra avant.';
+        $('stop').disabled = false;
+        boucle();
+      } catch (erreur) {
+        $('statut').textContent = 'Erreur : ' + erreur.message + ' (permission, réseau ou navigateur).';
+        arreter();
+      }
+    };
+
+    function boucle() {
+      if (!video.paused && video.currentTime !== dernierTempsVideo) {
+        dernierTempsVideo = video.currentTime;
+        const temps = performance.now();
+        const resultat = landmarker.detectForVideo(video, temps);
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        const points = resultat.landmarks?.[0];
+        if (points) {
+          const largeur = canvas.width;
+          const hauteur = canvas.height;
+          ctx.fillStyle = '#00e676';
+          points.forEach(p => {
+            ctx.beginPath(); ctx.arc(p.x * largeur, p.y * hauteur, 4, 0, Math.PI * 2); ctx.fill();
+          });
+          ctx.fillStyle = '#ff5252';
+          [4, 8].forEach(i => {
+            ctx.beginPath(); ctx.arc(points[i].x * largeur, points[i].y * hauteur, 8, 0, Math.PI * 2); ctx.fill();
+          });
+          const ratio = ratioPincement(points, largeur, hauteur);
+          const mains = resultat.handednesses || resultat.handedness;
+          $('ratio').textContent = ratio.toFixed(2);
+          $('conf').textContent = mains?.[0]?.[0]?.score != null ? mains[0][0].score.toFixed(2) : '-';
+          const config = {
+            on: Number($('sOn').value), off: Number($('sOff').value),
+            hysteresie: $('hyst').checked, maintienMs: 100
+          };
+          const evenement = majPincement(etat, ratio, temps, config);
+          if (evenement === 'debut') {
+            tDebutPince = temps;
+            nbPinces++;
+            if (navigator.vibrate) navigator.vibrate(20);
+          }
+          if (evenement === 'fin' && temps - tDebutPince < 300) nbParasites++;
+          $('etatPince').textContent = etat.pince ? 'PINCE' : 'ouvert';
+          $('etatPince').style.color = etat.pince ? '#00e676' : '#fff';
+          $('nbPinces').textContent = nbPinces;
+          $('nbParasites').textContent = nbParasites;
+        } else {
+          $('etatPince').textContent = 'main perdue';
+          $('ratio').textContent = '-'; $('conf').textContent = '-';
+          etat.pince = false; etat.debut = null;
+        }
+      }
+      animationId = requestAnimationFrame(boucle);
+    }
+
+    function arreter() {
+      if (animationId !== null) cancelAnimationFrame(animationId);
+      animationId = null;
+      if (flux) flux.getTracks().forEach(piste => piste.stop());
+      flux = null;
+      video.srcObject = null;
+      $('start').disabled = false;
+      $('stop').disabled = true;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+    }
+    $('stop').onclick = arreter;
+  </script>
+</body>
+</html>
