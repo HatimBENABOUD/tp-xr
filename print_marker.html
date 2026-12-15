@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Marqueur Hiro · Impression</title>
+  <style>
+    *{box-sizing:border-box} body{margin:0;background:#eef1f5;color:#111;font:16px system-ui,sans-serif;min-height:100vh;display:grid;place-items:center;padding:24px}
+    main{width:min(700px,100%);text-align:center;background:white;padding:26px;border-radius:18px;box-shadow:0 12px 40px #0001}
+    img{display:block;width:min(420px,100%);aspect-ratio:1;margin:20px auto;image-rendering:pixelated}
+    p{color:#4b5563;line-height:1.5}.actions{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+    button,a{border:0;border-radius:10px;background:#111827;color:white;padding:11px 16px;text-decoration:none;font:inherit;font-weight:700;cursor:pointer}
+    @media print{body{display:block;padding:0;background:white}main{width:100%;padding:0;border:0;box-shadow:none}h1,p,.actions{display:none!important}img{width:12cm;height:12cm;margin:2cm auto;image-rendering:pixelated}}
+  </style>
+</head>
+<body><main>
+  <h1>Marqueur Hiro</h1>
+  <img src="assets/hiro-marker-reference.png" alt="Marqueur Hiro en noir et blanc">
+  <p>Imprimez le carré entier, sans ajustement automatique ni bord coupé. Pour les essais AR.js, utilisez le marqueur Hiro officiel si cette image de référence n'est pas détectée.</p>
+  <div class="actions"><button onclick="window.print()">Imprimer</button><a href="index.html">Retour au projet</a></div>
+</main></body>
+</html>

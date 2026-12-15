@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#080b12"><title>TP4 · IA de reconnaissance d'objets</title>
+  <link rel="stylesheet" href="assets/style.css">
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js"></script>
+  <style>
+    body { min-height:100vh; background:radial-gradient(circle at 90% 0,rgba(103,232,249,.08),transparent 30%),var(--bg); }
+    main { width:min(1040px,calc(100% - 28px)); margin:28px auto 60px; }
+    .page-head { display:flex; justify-content:space-between; align-items:center; gap:18px; margin-bottom:18px; }
+    .page-head h1 { margin:7px 0 0; font-size:clamp(1.8rem,5vw,3rem); letter-spacing:-.05em; }
+    .layout { display:grid; grid-template-columns:minmax(0,1.35fr) minmax(260px,.65fr); gap:16px; align-items:start; }
+    .video-shell { position:relative; width:100%; min-height:250px; background:#02040a; border:1px solid var(--line); border-radius:18px; overflow:hidden; }
+    #video { display:none; width:100%; height:auto; }
+    #overlay { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
+    .video-placeholder { min-height:330px; display:grid; place-items:center; padding:26px; text-align:center; color:var(--muted); }
+    .video-placeholder strong { display:block; color:var(--text); font-size:1.1rem; margin-bottom:7px; }
+    .statusline { padding:12px 14px; border-radius:12px; background:rgba(148,163,184,.08); color:var(--muted); line-height:1.5; margin-top:12px; }
+    #verdict { font-size:1.18rem; font-weight:900; margin:13px 0; }
+    .controls { display:grid; gap:14px; }
+    .button-row { display:flex; gap:8px; flex-wrap:wrap; }
+    .button-row .btn { flex:1; min-width:120px; }
+    input[type=range] { width:100%; accent-color:#a78bfa; }
+    .metric-row { display:grid; grid-template-columns:1fr 1fr; gap:9px; margin-top:14px; }
+    .metric { background:rgba(148,163,184,.08); border:1px solid var(--line); border-radius:13px; padding:12px; }
+    .metric strong { display:block; font-size:1.4rem; margin-top:4px; font-variant-numeric:tabular-nums; }
+    .privacy { font-size:.87rem; line-height:1.6; }
+    @media(max-width:780px){ .layout{grid-template-columns:1fr} .page-head{align-items:flex-start;flex-direction:column} }
+  </style>
+</head>
+<body>
+  <header class="topbar"><a class="brand" href="index.html"><span class="brand-mark">XR</span><span>XR LAB <span class="muted">/ IA VISION</span></span></a><nav><a href="index.html">Accueil</a><a href="tp4_jumeau.html">Jumeau AR</a><a class="active" href="tp4_ia.html">IA vision</a><a href="tp4_collab.html">Collaboration</a></nav></header>
+  <main>
+    <div class="page-head"><div><div class="eyebrow">Partie C · Confiance & validation humaine</div><h1>Reconnaissance d'objets par IA</h1><p class="muted">COCO-SSD · traitement local dans le navigateur</p></div><span class="pill"><span class="dot" id="modelDot"></span><span id="modelState">Modèle non chargé</span></span></div>
+    <div class="layout">
+      <section>
+        <div class="video-shell" id="videoShell">
+          <div class="video-placeholder" id="placeholder"><div><strong>Caméra en attente</strong>Appuyez sur « Démarrer » et autorisez l'accès à la caméra arrière.</div></div>
+          <video id="video" playsinline muted autoplay></video><canvas id="overlay"></canvas>
+        </div>
+        <div class="statusline" id="status">Le modèle est téléchargé au premier lancement. Aucune image de caméra n'est envoyée par cette page.</div>
+        <div id="verdict">Objet à vérifier : téléphone</div>
+        <button class="btn btn-primary" id="confirm" style="display:none;width:100%">Je confirme · validation humaine</button>
+        <div class="metric-row"><div class="metric"><span class="muted small">Images par seconde</span><strong id="fps">—</strong></div><div class="metric"><span class="muted small">Temps d'inférence</span><strong><span id="ms">—</span> <span class="muted small">ms</span></strong></div></div>
+      </section>
+      <aside class="controls">
+        <div class="panel"><h2>Configuration</h2>
+          <label for="target">Objet à vérifier</label><select class="field" id="target"><option value="cell phone">Téléphone</option><option value="bottle">Bouteille</option><option value="cup">Tasse</option><option value="laptop">Ordinateur</option><option value="book">Livre</option><option value="person">Personne</option></select>
+          <div style="height:15px"></div><label for="threshold">Seuil de confiance <strong id="thresholdValue">0.60</strong></label><input id="threshold" type="range" min="0.30" max="0.95" step="0.05" value="0.60">
+          <div class="button-row" style="margin-top:17px"><button class="btn btn-primary" id="start">Démarrer</button><button class="btn" id="stop" disabled>Arrêter</button></div>
+        </div>
+        <div class="panel"><h3>Règle de décision</h3><p class="muted small" style="line-height:1.65;margin:0">Vert : score supérieur ou égal au seuil. Orange : score dans les 0,20 sous le seuil. L'étape n'est validée automatiquement qu'après <strong>5 images sûres consécutives</strong>. Un résultat incertain demande une validation humaine.</p></div>
+        <div class="panel privacy"><h3>Confidentialité</h3><p class="muted" style="margin:0">La vidéo est analysée dans le navigateur. Le modèle IA est téléchargé depuis un CDN, mais le flux caméra reste sur l'appareil dans ce prototype. Arrêtez la caméra après le test.</p></div>
+      </aside>
+    </div>
+  </main>
+  <script>
+  (() => {
+    const $ = id => document.getElementById(id);
+    const video = $('video'), canvas = $('overlay'), ctx = canvas.getContext('2d');
+    let model = null, stream = null, running = false, frameHandle = 0, history = [], humanOK = false, lastFrameAt = 0;
+    const setStatus = (message, good=false) => { $('status').textContent = message; $('modelDot').style.background = good ? 'var(--good)' : 'var(--warn)'; };
+    const confidenceLevel = (score, threshold) => score >= threshold ? 'sure' : score >= threshold - .20 ? 'uncertain' : 'ignore';
+    const stopCamera = () => {
+      running = false;
+      if (frameHandle) cancelAnimationFrame(frameHandle);
+      frameHandle = 0;
+      if (stream) stream.getTracks().forEach(track => track.stop());
+      stream = null; video.srcObject = null;
+      $('video').style.display = 'none'; $('placeholder').style.display = 'grid'; $('stop').disabled = true; $('start').disabled = false;
+      ctx.clearRect(0,0,canvas.width,canvas.height);
+    };
+    const resetDecision = () => { history = []; humanOK = false; $('confirm').style.display = 'none'; $('verdict').textContent = `Objet à vérifier : ${$('target').selectedOptions[0].textContent.toLowerCase()}`; $('verdict').style.color = 'var(--text)'; };
+    $('target').addEventListener('change', resetDecision);
+    $('threshold').addEventListener('input', () => { $('thresholdValue').textContent = (+$('threshold').value).toFixed(2); resetDecision(); });
+    $('confirm').addEventListener('click', () => { humanOK = true; $('verdict').textContent = 'Validée par l’humain'; $('verdict').style.color = 'var(--good)'; $('confirm').style.display = 'none'; });
+    $('stop').addEventListener('click', () => { stopCamera(); setStatus('Caméra arrêtée.'); });
+    $('start').addEventListener('click', async () => {
+      $('start').disabled = true;
+      setStatus('Demande d’accès à la caméra…');
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ video:{ facingMode:{ideal:'environment'}, width:{ideal:640}, height:{ideal:480} }, audio:false });
+        video.srcObject = stream; await video.play();
+        $('placeholder').style.display = 'none'; $('video').style.display = 'block';
+        canvas.width = video.videoWidth; canvas.height = video.videoHeight;
+        if (!model) {
+          setStatus('Chargement de COCO-SSD (premier lancement)…');
+          if (window.tf) await tf.ready();
+          model = await cocoSsd.load();
+        }
+        running = true; $('stop').disabled = false; $('start').disabled = true;
+        $('modelState').textContent = 'Modèle prêt'; setStatus('Les images restent sur votre téléphone (traitement local).', true);
+        resetDecision(); lastFrameAt = performance.now(); loop();
+      } catch (error) {
+        stopCamera(); $('start').disabled = false;
+        setStatus(`Impossible de démarrer : ${error.message}. Vérifiez HTTPS et l’autorisation caméra.`);
+      }
+    });
+    async function loop() {
+      if (!running || !model || video.readyState < 2) { if (running) frameHandle = requestAnimationFrame(loop); return; }
+      const t0 = performance.now();
+      try {
+        const predictions = await model.detect(video);
+        const elapsed = performance.now() - t0;
+        ctx.clearRect(0,0,canvas.width,canvas.height);
+        ctx.lineWidth = Math.max(2, canvas.width/240); ctx.font = `${Math.max(14,canvas.width/36)}px system-ui`;
+        const threshold = +$('threshold').value, target = $('target').value;
+        let targetLevel = 'ignore', targetScore = null;
+        predictions.forEach(p => {
+          const level = confidenceLevel(p.score, threshold);
+          if (level === 'ignore') return;
+          const [x,y,w,h] = p.bbox;
+          ctx.strokeStyle = ctx.fillStyle = level === 'sure' ? '#34d399' : '#fbbf24';
+          ctx.setLineDash(level === 'sure' ? [] : [9,6]); ctx.strokeRect(x,y,w,h);
+          const label = `${level === 'sure' ? '' : '? '}${p.class} ${Math.round(p.score*100)}%`;
+          const textY = Math.max(20,y-8); ctx.fillText(label,x+3,textY);
+          if (p.class === target && (level === 'sure' || targetLevel === 'ignore' || targetScore === null || p.score > targetScore)) { targetLevel = level; targetScore = p.score; }
+        });
+        ctx.setLineDash([]);
+        history.push(targetLevel); if (history.length > 30) history.shift();
+        const lastFive = history.slice(-5);
+        const verdict = $('verdict');
+        if (lastFive.length === 5 && lastFive.every(x => x === 'sure')) {
+          verdict.textContent = `Étape validée · IA sûre${targetScore===null?'':` (${Math.round(targetScore*100)}%)`}`;
+          verdict.style.color = 'var(--good)'; $('confirm').style.display = 'none'; humanOK = false;
+        } else if (lastFive.includes('uncertain')) {
+          verdict.textContent = humanOK ? 'Validée par l’humain' : `Incertain · validation humaine requise${targetScore===null?'':` (${Math.round(targetScore*100)}%)`}`;
+          verdict.style.color = humanOK ? 'var(--good)' : 'var(--warn)'; $('confirm').style.display = humanOK ? 'none' : 'block';
+        } else {
+          verdict.textContent = `Objet « ${$('target').selectedOptions[0].textContent.toLowerCase()} » non détecté`;
+          verdict.style.color = 'var(--text)'; $('confirm').style.display = 'none'; humanOK = false;
+        }
+        const now = performance.now(); $('fps').textContent = (1000/(now-lastFrameAt)).toFixed(1); $('ms').textContent = elapsed.toFixed(0); lastFrameAt = now;
+      } catch (error) { setStatus(`Erreur de détection : ${error.message}`); }
+      if (running) frameHandle = requestAnimationFrame(loop);
+    }
+    window.addEventListener('pagehide', stopCamera);
+  })();
+  </script>
+</body>
+</html>

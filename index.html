@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#080b12">
+  <title>XR Lab — TP4 Applications avancées</title>
+  <link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="index.html"><span class="brand-mark">XR</span><span>XR LAB <span class="muted">/ TP4</span></span></a>
+    <nav aria-label="Navigation principale"><a class="active" href="index.html">Accueil</a><a href="tp4_jumeau.html">Jumeau AR</a><a href="tp4_ia.html">IA vision</a><a href="tp4_collab.html">Collaboration</a></nav>
+  </header>
+  <main>
+    <section class="hero"><div class="container hero-grid">
+      <div>
+        <div class="eyebrow">Travaux pratiques XR · Smartphone first</div>
+        <h1>Du besoin réel au <span class="gradient-text">prototype XR.</span></h1>
+        <p>Une mini-suite d'expériences pour explorer la réalité augmentée, la reconnaissance d'objets par IA et la collaboration entre deux téléphones. Les trois modules reprennent le fil conducteur du TP4 : concevoir, tester, mesurer et expliquer.</p>
+        <div class="hero-actions"><a class="btn btn-primary" href="tp4_jumeau.html">Lancer le prototype <span aria-hidden="true">→</span></a><a class="btn" href="README.md">Guide d'installation</a><a class="btn" href="print_marker.html">Imprimer Hiro</a></div>
+      </div>
+      <aside class="hero-aside">
+        <div class="eyebrow">Le parcours</div><div class="big">03<span class="gradient-text">/</span>03</div>
+        <p>Trois briques techniques indépendantes, accessibles depuis un seul point d'entrée.</p>
+        <div class="mini-stat"><span>Réalité augmentée</span><strong>AR.js + Hiro</strong></div>
+        <div class="mini-stat"><span>Vision par ordinateur</span><strong>TensorFlow.js</strong></div>
+        <div class="mini-stat"><span>Session partagée</span><strong>PeerJS</strong></div>
+      </aside>
+    </div></section>
+    <section class="container">
+      <div class="section-heading"><div><div class="eyebrow">Modules du TP4</div><h2>Choisir une expérience</h2></div><span class="pill"><span class="dot" style="background:var(--good)"></span>Prototype web</span></div>
+      <div class="cards">
+        <article class="module-card"><div class="module-icon">⌖</div><h3>01 · Jumeau numérique AR</h3><p>Visualiser une machine virtuelle sur le marqueur Hiro, suivre une température simulée et détecter les états normal, alerte, critique ou donnée périmée.</p><a class="btn" href="tp4_jumeau.html">Ouvrir le jumeau →</a></article>
+        <article class="module-card"><div class="module-icon">◎</div><h3>02 · IA de reconnaissance</h3><p>Reconnaître un objet avec COCO-SSD, afficher le score de confiance, exiger cinq images sûres ou demander une confirmation humaine.</p><a class="btn" href="tp4_ia.html">Ouvrir la vision IA →</a></article>
+        <article class="module-card"><div class="module-icon">⇄</div><h3>03 · Collaboration</h3><p>Partager un cube 3D entre deux téléphones. L'hôte conserve l'état officiel et contrôle les droits de modification.</p><a class="btn" href="tp4_collab.html">Ouvrir la session →</a></article>
+      </div>
+      <div class="note"><strong>Avant de tester :</strong> déployez le dossier sur GitHub Pages ou un autre hébergement HTTPS. L'accès à la caméra exige un contexte sécurisé. Pour la partie AR, utilisez le marqueur Hiro standard, entièrement visible, bien éclairé et sans reflet. Le fichier fourni par l'utilisateur est conservé dans <code>assets/</code> comme référence ; un exemplaire nettoyé est aussi inclus et imprimable depuis la page « Imprimer Hiro ».</div>
+    </section>
+  </main>
+  <footer class="footer"><div class="container">TP4 · Applications avancées — Prototype pédagogique. Les températures sont simulées et l'IA sert à démontrer un flux de décision, pas à prendre une décision critique.</div></footer>
+</body>
+</html>

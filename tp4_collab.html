@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#080b12"><title>TP4 · Collaboration à deux téléphones</title>
+  <link rel="stylesheet" href="assets/style.css">
+  <script src="https://cdn.jsdelivr.net/npm/aframe@1.7.1/dist/aframe-v1.7.1.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js"></script>
+  <style>
+    html,body { height:100%; overflow:hidden; background:#101925; }
+    a-scene { position:fixed!important; inset:0; width:100%; height:100%; z-index:0; }
+    .collab-top { position:fixed; z-index:15; top:0; left:0; right:0; padding:max(10px,env(safe-area-inset-top)) 10px 10px; background:rgba(8,11,18,.86); border-bottom:1px solid var(--line); backdrop-filter:blur(14px); }
+    .topline { display:flex; justify-content:space-between; align-items:center; gap:9px; margin-bottom:10px; }
+    .topline .brand { font-size:.83rem; }
+    #etat { color:var(--muted); font-size:.82rem; text-align:right; }
+    .session-controls { display:grid; grid-template-columns:1fr 1fr; gap:7px; }
+    .session-controls .field { min-width:0; }
+    .session-controls .btn { padding:9px 10px; font-size:.82rem; }
+    #sessionCode { color:#c4b5fd; font-weight:900; letter-spacing:.08em; }
+    .control-dock { position:fixed; z-index:15; left:10px; right:10px; bottom:max(10px,env(safe-area-inset-bottom)); display:flex; flex-wrap:wrap; justify-content:center; gap:7px; padding:12px; border:1px solid var(--line); border-radius:17px; background:rgba(8,11,18,.86); backdrop-filter:blur(14px); }
+    .control-dock .btn { flex:1 1 100px; padding:11px 8px; font-size:.84rem; }
+    .help-line { position:fixed; z-index:10; left:50%; top:48%; transform:translate(-50%,-50%); width:min(290px,calc(100% - 40px)); text-align:center; color:#e2e8f0; background:rgba(8,11,18,.45); border-radius:15px; padding:12px; pointer-events:none; font-size:.82rem; }
+    #latence { font-variant-numeric:tabular-nums; color:var(--accent-2); font-size:.8rem; }
+    @media(min-width:850px){ .collab-top { max-width:520px; right:auto; border-radius:0 0 18px 0; } .control-dock { left:50%; right:auto; width:min(720px,calc(100% - 30px)); transform:translateX(-50%); } }
+  </style>
+</head>
+<body>
+  <header class="collab-top">
+    <div class="topline"><a class="brand" href="index.html"><span class="brand-mark">XR</span><span>SESSION PARTAGÉE</span></a><div id="etat">Créez une session ou rejoignez un code.</div></div>
+    <div class="session-controls">
+      <button class="btn btn-primary" id="bCreer">Créer une session</button>
+      <input class="field" id="idRejoindre" placeholder="Code de session" autocomplete="off" aria-label="Code de session">
+      <button class="btn" id="bRejoindre">Rejoindre</button>
+      <button class="btn" id="bPing">Mesurer la latence</button>
+    </div>
+    <div class="small muted" style="margin-top:8px">Code hôte : <span id="sessionCode">—</span> <button class="btn btn-small" id="bCopier" style="padding:4px 9px;margin-left:5px">Copier</button> <span id="latence"></span></div>
+  </header>
+  <div class="help-line">Visez le cube avec le réticule, puis touchez « Prendre » pour contrôler l'objet.</div>
+  <div class="control-dock">
+    <button class="btn" id="bPrendre">Prendre</button><button class="btn" data-c="#e53935">Rouge</button><button class="btn" data-c="#43a047">Vert</button><button class="btn" data-c="#1e88e5">Bleu</button><button class="btn" id="bTourner">Tourner 45°</button><button class="btn" id="bLiberer">Libérer</button>
+  </div>
+  <a-scene vr-mode-ui="enabled:false" renderer="colorManagement:true">
+    <a-sky color="#26323f"></a-sky>
+    <a-plane rotation="-90 0 0" width="12" height="12" color="#37474f"></a-plane>
+    <a-box id="objet" class="cible" position="0 1.35 -2" width=".65" height=".65" depth=".65" color="#e53935" shadow></a-box>
+    <a-text id="proprio" value="Libre" position="0 1.9 -2" align="center" width="2.8" color="#ffffff"></a-text>
+    <a-entity camera position="0 1.6 0" look-controls>
+      <a-entity cursor="rayOrigin: mouse; fuse: false" raycaster="objects: .cible" position="0 0 -1" geometry="primitive:ring;radiusInner:.012;radiusOuter:.02" material="color:#fff;shader:flat"></a-entity>
+    </a-entity>
+  </a-scene>
+  <script>
+  (() => {
+    const $ = id => document.getElementById(id);
+    let peer = null, conn = null, role = null, myId = null, pingStarted = 0;
+    let shared = { owner:null, color:'#e53935', rotY:0 };
+    const validColors = new Set(['#e53935','#43a047','#1e88e5']);
+    function say(message) { $('etat').textContent = message; }
+    function send(message) { if (conn && conn.open) { conn.send(message); return true; } if (role === 'client') say('Pas de connexion active.'); return false; }
+    function render() {
+      $('objet').setAttribute('color', shared.color);
+      $('objet').setAttribute('rotation', {x:0,y:shared.rotY,z:0});
+      $('proprio').setAttribute('value', shared.owner === null ? 'Libre' : shared.owner === myId ? 'Contrôlé par VOUS' : 'Contrôlé par l’autre');
+    }
+    function pushState() { if (conn && conn.open) conn.send({type:'state', state:{...shared}}); render(); }
+    function deny(reason, sender) {
+      const msg = {type:'refusal', reason};
+      if (sender === 'client') send(msg); else say(reason);
+    }
+    function apply(sender, message) {
+      if (message.type === 'take') {
+        if (shared.owner === null || shared.owner === sender) shared.owner = sender;
+        else { deny('Refusé : le cube est déjà contrôlé par l’autre utilisateur.', sender); return false; }
+      } else if (message.type === 'release') {
+        if (shared.owner !== sender) { deny('Refusé : vous ne possédez pas le contrôle du cube.', sender); return false; }
+        shared.owner = null;
+      } else if (message.type === 'change') {
+        if (shared.owner !== sender) { deny('Refusé : prenez le contrôle du cube avant de le modifier.', sender); return false; }
+        if (message.color && validColors.has(message.color)) shared.color = message.color;
+        if (Number.isFinite(message.rotY)) shared.rotY = message.rotY;
+      }
+      pushState(); return true;
+    }
+    function request(message) {
+      if (role === 'host') apply('host', message);
+      else if (role === 'client') send(message);
+      else say('Créez ou rejoignez une session avant de modifier le cube.');
+    }
+    function closeConnection() {
+      if (role === 'host' && shared.owner === 'client') { shared.owner = null; render(); }
+      conn = null;
+    }
+    function attach(connection) {
+      conn = connection;
+      connection.on('open', () => {
+        say(`Connecté (${role === 'host' ? 'hôte' : 'client'}).`);
+        if (role === 'host') { connection.send({type:'state',state:{...shared}}); }
+      });
+      connection.on('data', message => {
+        if (!message || typeof message !== 'object') return;
+        if (message.type === 'ping') { send({type:'pong',t:message.t}); return; }
+        if (message.type === 'pong') { $('latence').textContent = `Aller-retour : ${Math.round(performance.now()-message.t)} ms`; return; }
+        if (role === 'host') {
+          if (message.type === 'take' || message.type === 'release' || message.type === 'change') apply('client', message);
+        } else if (message.type === 'state' && message.state) {
+          shared = {owner:message.state.owner ?? null, color:message.state.color || '#e53935', rotY:Number(message.state.rotY)||0}; render();
+        } else if (message.type === 'refusal') say(message.reason || 'Demande refusée par l’hôte.');
+      });
+      connection.on('close', () => { closeConnection(); say('Connexion perdue. L’état reste conservé côté hôte ; rejoignez à nouveau le code.'); });
+      connection.on('error', error => say(`Erreur de connexion : ${error.type || error.message || 'inconnue'}`));
+    }
+    $('bCreer').addEventListener('click', () => {
+      if (peer) { say('Une session est déjà initialisée dans cette page.'); return; }
+      role = 'host'; myId = 'host';
+      const code = `xr${Math.random().toString(36).slice(2,7)}`;
+      peer = new Peer(code);
+      say('Création de la session…'); $('sessionCode').textContent = code;
+      peer.on('open', id => { $('sessionCode').textContent = id; say('Session créée. Partagez le code avec le second téléphone.'); });
+      peer.on('connection', incoming => {
+        if (conn && conn.open) { incoming.on('open', () => { incoming.send({type:'refusal',reason:'Une seule connexion client est acceptée dans ce prototype.'}); incoming.close(); }); return; }
+        attach(incoming);
+      });
+      peer.on('error', error => say(`Erreur réseau : ${error.type || error.message || 'inconnue'}`));
+    });
+    $('bRejoindre').addEventListener('click', () => {
+      const code = $('idRejoindre').value.trim();
+      if (!code) { say('Saisissez le code fourni par l’hôte.'); return; }
+      if (peer) { try { peer.destroy(); } catch (_) {} peer = null; conn = null; }
+      role = 'client'; myId = 'client'; peer = new Peer(); say('Connexion à l’hôte…');
+      peer.on('open', () => attach(peer.connect(code, {reliable:true})));
+      peer.on('error', error => say(`Erreur réseau : ${error.type || error.message || 'inconnue'}`));
+    });
+    $('bCopier').addEventListener('click', async () => {
+      const code = $('sessionCode').textContent;
+      if (!code || code === '—') { say('Aucun code à copier.'); return; }
+      try { await navigator.clipboard.writeText(code); say('Code copié.'); } catch (_) { say(`Copiez manuellement le code : ${code}`); }
+    });
+    $('bPrendre').addEventListener('click', () => request({type:'take'}));
+    document.querySelectorAll('[data-c]').forEach(button => button.addEventListener('click', () => request({type:'change',color:button.dataset.c})));
+    $('bTourner').addEventListener('click', () => request({type:'change',rotY:(shared.rotY+45)%360}));
+    $('bLiberer').addEventListener('click', () => request({type:'release'}));
+    $('bPing').addEventListener('click', () => { pingStarted = performance.now(); send({type:'ping',t:pingStarted}); });
+    $('objet').addEventListener('click', () => request({type:'take'}));
+    render();
+  })();
+  </script>
+</body>
+</html>
