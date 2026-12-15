@@ -1,109 +1,129 @@
 <!DOCTYPE html>
 <html lang="fr">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>TP4 - Jumeau numérique en AR (vitrine du mini-musée)</title>
-<script src="https://cdn.jsdelivr.net/npm/aframe@1.7.1/dist/aframe-v1.7.1.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@ar-js-org/ar.js@3.4.8/aframe/build/aframe-ar.js"></script>
-<style>
- body { margin: 0; overflow: hidden; }
- #bandeau { position: fixed; top: 0; left: 0; right: 0; z-index: 100000; pointer-events: none; padding: 8px 12px;
- font: 600 16px system-ui, sans-serif; color: #fff; background: rgba(0,0,0,.6); }
- #commandes { position: fixed; bottom: 10px; left: 0; right: 0; z-index: 100000; display: flex;
- gap: 8px; justify-content: center; flex-wrap: wrap; }
- #commandes button { font-size: 16px; padding: 12px 14px; border-radius: 10px; border: 0;
- background: #1565c0; color: #fff; }
-</style>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TP4 Jumeau numérique en AR</title>
+  <script src="https://cdn.jsdelivr.net/npm/aframe@1.7.1/dist/aframe-v1.7.1.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@ar-js-org/ar.js@3.4.8/aframe/build/aframe-ar.js"></script>
+  <style>
+    body { margin: 0; overflow: hidden; }
+    #bandeau {
+      position: fixed; top: 0; left: 0; right: 0; z-index: 100000;
+      pointer-events: none; padding: 8px 12px;
+      font: 600 16px system-ui, sans-serif; color: #fff; background: rgba(0,0,0,.6);
+    }
+    #commandes {
+      position: fixed; bottom: 10px; left: 0; right: 0; z-index: 100000;
+      display: flex; gap: 8px; justify-content: center; flex-wrap: wrap;
+    }
+    #commandes button {
+      font-size: 16px; padding: 12px 14px; border-radius: 10px; border: 0;
+      background: #1565c0; color: #fff;
+    }
+  </style>
 </head>
 <body>
-<div id="bandeau">Pointez la caméra vers le marqueur Hiro (vitrine du mini-musée).</div>
-<div id="commandes">
- <button id="bPanne">Simuler une panne</button>
- <button id="bReseau">Couper le réseau</button>
- <button id="bReset">Remise à zéro</button>
-</div>
-<!-- 1 unité de la scène = la largeur du marqueur imprimé/affiché -->
-<a-scene embedded vr-mode-ui="enabled: false" renderer="logarithmicDepthBuffer: true;"
- arjs="trackingMethod: best; sourceType: webcam; debugUIEnabled: false;">
- <a-marker id="marqueur" preset="hiro" emitevents="true">
- <!-- COUCHE EXPÉRIENCE : la vitrine (modèle 3D simplifié) -->
- <a-box id="machine" position="0 0.3 0" width="0.8" height="0.6" depth="0.8" color="#607d8b"></a-box>
- <!-- Jauge de température : sa hauteur et sa couleur suivent la donnée -->
- <a-box id="jauge" position="0.55 0.3 0" width="0.12" height="0.6" depth="0.12" color="#43a047"></a-box>
- <!-- Valeur affichée : toujours avec son âge (fraîcheur de la donnée) -->
- <a-text id="mesure" position="0 0.95 0" rotation="-30 0 0" align="center" width="2.2"
- color="#ffffff" value="--"></a-text>
- </a-marker>
- <a-entity camera></a-entity>
-</a-scene>
-<script>
-/* ============ RÈGLES DU SCÉNARIO (vitrine d'un objet fragile) ============ */
-const SEUIL_ALERTE = 25;     // °C
-const SEUIL_CRITIQUE = 30;   // °C
-const AGE_MAX = 5;           // secondes avant "donnée périmée"
-const T_NORMALE = 20;        // °C : température normale simulée
-const AMPLITUDE = 1.5;       // °C : oscillation normale
-const DERIVE = 0.2;          // °C par seconde en cas de panne
+  <div id="bandeau">Pointez la caméra vers le marqueur Hiro.</div>
+  <div id="commandes">
+    <button id="bPanne">Simuler une panne</button>
+    <button id="bReseau">Couper le réseau</button>
+    <button id="bReset">Remise à zéro</button>
+  </div>
 
-/* ===================== COUCHE DONNÉES : capteur SIMULÉ ===================== */
-const etat = { t0: performance.now(), panne: false, reseauCoupe: false,
- temperature: T_NORMALE, derniereMaj: performance.now(), marqueurVisible: false, tPanne: 0 };
-function lireCapteur() {
- const t = (performance.now() - etat.t0) / 1000;
- let T = T_NORMALE + AMPLITUDE * Math.sin(t / 6) + (Math.random() - 0.5) * 1.2; // fonctionnement normal + bruit
- if (etat.panne) T += Math.min(60, t - etat.tPanne) * DERIVE; // dérive en cas de panne
- return T;
-}
-setInterval(() => { // le "réseau" apporte une mesure toutes les 500 ms
- if (etat.reseauCoupe) return; // réseau coupé : plus de nouvelle donnée
- etat.temperature = lireCapteur();
- etat.derniereMaj = performance.now();
-}, 500);
-/* ===================== COUCHE MÉTIER : règles d'alerte ===================== */
-function niveau(T) { return T >= SEUIL_CRITIQUE ? 'critique' : T >= SEUIL_ALERTE ? 'alerte' : 'normal'; }
-const COULEURS = { normal: '#43a047', alerte: '#fb8c00', critique: '#e53935', perimee: '#9e9e9e' };
-/* ===================== COUCHE EXPÉRIENCE : affichage ===================== */
-const jauge = document.getElementById('jauge');
-const mesure = document.getElementById('mesure');
-const bandeau = document.getElementById('bandeau');
-function rafraichir() {
- const age = (performance.now() - etat.derniereMaj) / 1000;
- const perimee = age > AGE_MAX; // donnée trop ancienne : on le dit !
- const n = perimee ? 'perimee' : niveau(etat.temperature);
- const h = Math.max(0.05, Math.min(1, (etat.temperature - 10) / 30)) * 0.6; // échelle 10 à 40 °C
- jauge.setAttribute('height', h);
- jauge.setAttribute('position', { x: 0.55, y: h / 2, z: 0 });
- jauge.setAttribute('color', COULEURS[n]);
- mesure.setAttribute('color', COULEURS[n]);
- mesure.setAttribute('value',
- 'Vitrine : ' + etat.temperature.toFixed(1) + ' °C\n' +
- (perimee ? 'DONNEE PERIMEE (' + age.toFixed(0) + ' s)' : 'maj il y a ' + age.toFixed(1) + ' s') +
- (n === 'alerte' ? '\nALERTE' : n === 'critique' ? '\nCRITIQUE - deplacer l\'objet' : ''));
-}
-setInterval(rafraichir, 200);
-/* ===================== Alignement incertain : on masque ===================== */
-const marqueur = document.getElementById('marqueur');
-marqueur.addEventListener('markerFound', () => {
- etat.marqueurVisible = true;
- bandeau.textContent = 'Marqueur détecté : jumeau actif.';
-});
-marqueur.addEventListener('markerLost', () => {
- etat.marqueurVisible = false;
- bandeau.textContent = 'Alignement perdu : annotations masquées (une consigne mal placée est dangereuse).';
-});
-/* ===================== Commandes de test ===================== */
-document.getElementById('bPanne').onclick = () => {
- etat.panne = true; etat.tPanne = (performance.now() - etat.t0) / 1000;
-};
-document.getElementById('bReseau').onclick = e => {
- etat.reseauCoupe = !etat.reseauCoupe;
- e.target.textContent = etat.reseauCoupe ? 'Rétablir le réseau' : 'Couper le réseau';
-};
-document.getElementById('bReset').onclick = () => {
- etat.panne = false; etat.reseauCoupe = false;
- document.getElementById('bReseau').textContent = 'Couper le réseau';
-};
-</script>
+  <!-- 1 unité de la scène = la largeur du marqueur imprimé/affiché -->
+  <a-scene embedded vr-mode-ui="enabled: false" renderer="logarithmicDepthBuffer: true;"
+           arjs="trackingMethod: best; sourceType: webcam; debugUIEnabled: false;">
+    <a-marker id="marqueur" preset="hiro" emitevents="true">
+      <!-- COUCHE EXPÉRIENCE : la "machine" (modèle 3D simplifié) -->
+      <a-box id="machine" position="0 0.3 0" width="0.8" height="0.6" depth="0.8" color="#607d8b"></a-box>
+      <!-- Jauge de température : sa hauteur et sa couleur suivent la donnée -->
+      <a-box id="jauge" position="0.55 0.3 0" width="0.12" height="0.6" depth="0.12" color="#43a047"></a-box>
+      <!-- Valeur affichée : toujours avec son âge (fraîcheur de la donnée) -->
+      <a-text id="mesure" position="0 0.95 0" rotation="-30 0 0" align="center" width="2.2"
+              color="#ffffff" value="--"></a-text>
+    </a-marker>
+    <a-entity camera></a-entity>
+  </a-scene>
+
+  <script>
+    /* ========== COUCHE DONNÉES : capteur simulé ========== */
+    const etat = {
+      t0: performance.now(),
+      panne: false,
+      reseauCoupe: false,
+      temperature: 60,
+      derniereMaj: performance.now(),
+      marqueurVisible: false
+    };
+
+    function lireCapteur() {
+      const t = (performance.now() - etat.t0) / 1000;
+      let T = 60 + 4 * Math.sin(t / 6) + (Math.random() - 0.5) * 1.2; // fonctionnement normal + bruit
+      if (etat.panne) T += Math.min(50, (t - etat.tPanne) * 0.9);       // dérive en cas de panne
+      return T;
+    }
+
+    setInterval(() => {
+      if (etat.reseauCoupe) return; // réseau coupé : plus de nouvelle donnée
+      etat.temperature = lireCapteur();
+      etat.derniereMaj = performance.now();
+    }, 500); // le "réseau" apporte une mesure toutes les 500 ms
+
+    /* ========== COUCHE MÉTIER : règles d'alerte ========== */
+    function niveau(T) {
+      return T >= 100 ? 'critique' : T >= 85 ? 'alerte' : 'normal';
+    }
+    const COULEURS = { normal: '#43a047', alerte: '#fb8c00', critique: '#e53935', perimee: '#9e9e9e' };
+
+    /* ========== COUCHE EXPÉRIENCE : affichage ========== */
+    const jauge = document.getElementById('jauge');
+    const mesure = document.getElementById('mesure');
+    const bandeau = document.getElementById('bandeau');
+
+    function rafraichir() {
+      const age = (performance.now() - etat.derniereMaj) / 1000;
+      const perimee = age > 3; // donnée trop ancienne : on le dit !
+      const n = perimee ? 'perimee' : niveau(etat.temperature);
+      const h = Math.max(0.05, Math.min(1, (etat.temperature - 40) / 80)) * 0.6;
+
+      jauge.setAttribute('height', h);
+      jauge.setAttribute('position', { x: 0.55, y: h / 2, z: 0 });
+      jauge.setAttribute('color', COULEURS[n]);
+      mesure.setAttribute('color', COULEURS[n]);
+      mesure.setAttribute('value',
+        etat.temperature.toFixed(1) + ' °C\n' +
+        (perimee ? 'DONNEE PERIMEE (' + age.toFixed(0) + ' s)' : 'maj il y a ' + age.toFixed(1) + ' s') +
+        (n === 'alerte' ? '\nALERTE' : n === 'critique' ? '\nCRITIQUE : arret conseille' : '')
+      );
+    }
+    setInterval(rafraichir, 200);
+
+    /* ========== Alignement incertain : on masque ========== */
+    const marqueur = document.getElementById('marqueur');
+    marqueur.addEventListener('markerFound', () => {
+      etat.marqueurVisible = true;
+      bandeau.textContent = 'Marqueur détecté : jumeau actif.';
+    });
+    marqueur.addEventListener('markerLost', () => {
+      etat.marqueurVisible = false;
+      bandeau.textContent = 'Alignement perdu : annotations masquées (une consigne mal placée est dangereuse).';
+    });
+
+    /* ========== Commandes de test ========== */
+    document.getElementById('bPanne').onclick = () => {
+      etat.panne = true;
+      etat.tPanne = (performance.now() - etat.t0) / 1000;
+    };
+    document.getElementById('bReseau').onclick = e => {
+      etat.reseauCoupe = !etat.reseauCoupe;
+      e.target.textContent = etat.reseauCoupe ? 'Rétablir le réseau' : 'Couper le réseau';
+    };
+    document.getElementById('bReset').onclick = () => {
+      etat.panne = false;
+      etat.reseauCoupe = false;
+      document.getElementById('bReseau').textContent = 'Couper le réseau';
+    };
+  </script>
 </body>
 </html>
