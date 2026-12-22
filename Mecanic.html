@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>ThermoAR - Jumeau numérique en réalité augmentée</title>
+<!-- TP4 (Code 4.1 adapté). Bibliothèques : A-Frame (MIT) et AR.js (MIT).
+     Marqueur Hiro et paramètres caméra : github.com/AR-js-org/AR.js, intégrés ci-dessous. -->
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;overflow:hidden;background:#101820;color:#fff;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  [hidden]{display:none !important}
+  #scene{position:fixed;top:0;left:0;width:100%;height:100%}
+  #scene a-scene{display:block;width:100%;height:100%}
+  #scene canvas{margin:0 !important}
+  .ecran{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:20px;text-align:center;overflow:auto}
+  .ecran h1{margin:0;font-size:2.2rem}
+  .ecran p{margin:0;max-width:34rem;color:#b8c6d3;line-height:1.5}
+  button{font:600 16px system-ui,sans-serif;border:0;border-radius:12px;padding:13px 16px;background:#1565c0;color:#fff;cursor:pointer}
+  button.gris{background:#455a64} button.rouge{background:#c62828}
+  .ecran button{width:min(100%,22rem)}
+  #bandeau{position:fixed;top:0;left:0;right:0;z-index:100000;padding:10px 12px;font-weight:600;font-size:15px;background:rgba(0,0,0,.7);pointer-events:none}
+  #tableau{position:fixed;top:48px;left:8px;z-index:100000;background:rgba(10,18,26,.82);border-radius:12px;border-left:6px solid #43a047;padding:8px 12px;min-width:176px;pointer-events:none;font-size:13px;line-height:1.45}
+  #tTemp{font-size:30px;font-weight:800;line-height:1.1}
+  #commandes{position:fixed;left:0;right:0;bottom:10px;z-index:100000;display:flex;flex-wrap:wrap;gap:8px;justify-content:center;padding:0 8px}
+  #commandes button{font-size:14px;padding:12px}
+  #affiche{background:#fff;color:#000;z-index:200000}
+  #affiche img{width:min(84vmin,720px);height:auto;image-rendering:pixelated}
+  #affiche p{color:#333}
+</style>
+</head>
+<body>
+
+<div id="accueil" class="ecran">
+  <h1>ThermoAR</h1>
+  <p>Jumeau numérique d'un moteur en réalité augmentée : température en direct, alertes, panne et intervention.</p>
+  <button id="goAR">Démarrer l'AR (téléphone)</button>
+  <button id="goMarqueur" class="gris">Afficher le marqueur (ordinateur)</button>
+  <button id="go3D" class="gris">Démo 3D sans caméra</button>
+  <p>1. Ouvrez cette page sur l'ordinateur et affichez le marqueur.<br>2. Ouvrez-la sur le téléphone, démarrez l'AR et visez le marqueur.</p>
+</div>
+
+<div id="affiche" class="ecran" hidden>
+  <img alt="Marqueur Hiro" src="data:image/png;base64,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">
+  <p>Luminosité au maximum, sans reflet. Visez ce marqueur avec le téléphone, à 20 - 60 cm.</p>
+</div>
+
+<div id="app" hidden>
+  <div id="bandeau">Chargement...</div>
+  <div id="tableau">
+    <div>Moteur M-01</div>
+    <div id="tTemp">--</div>
+    <div id="tEtat">--</div>
+    <div id="tAge">--</div>
+    <div id="tChrono"></div>
+    <div id="tFps"></div>
+  </div>
+  <div id="scene"></div>
+  <div id="commandes">
+    <button id="bPanne">Simuler une panne</button>
+    <button id="bArret" class="rouge">Arrêter le moteur</button>
+    <button id="bReseau" class="gris">Couper le réseau</button>
+    <button id="bReset" class="gris">Remise à zéro</button>
+    <button id="bPose" class="gris">Marqueur : à plat</button>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+
+/* ===================== COUCHE DONNÉES : capteur SIMULÉ ===================== */
+const etat = { t0: performance.now(), panne: false, tPanne: 0, arret: false, reseauCoupe: false,
+               temperature: 60, derniereMaj: performance.now(), tAlerte: null, tCritique: null };
+const temps = () => (performance.now() - etat.t0) / 1000;
+
+function lireCapteur() {
+  if (etat.arret) return etat.temperature + (35 - etat.temperature) * 0.04;   // refroidissement
+  const t = temps();
+  let T = 60 + 4 * Math.sin(t / 6) + (Math.random() - 0.5) * 1.2;             // normal + bruit
+  if (etat.panne) T += Math.min(50, t - etat.tPanne) * 0.9;                   // dérive de panne
+  return T;
+}
+setInterval(() => {                       // le "réseau" apporte une mesure toutes les 500 ms
+  if (etat.reseauCoupe) return;
+  etat.temperature = lireCapteur();
+  etat.derniereMaj = performance.now();
+}, 500);
+
+/* ===================== COUCHE MÉTIER : règles ===================== */
+const SEUIL_ALERTE = 85, SEUIL_CRITIQUE = 100, AGE_MAX = 3;
+function niveau(T) { return T >= SEUIL_CRITIQUE ? 'critique' : T >= SEUIL_ALERTE ? 'alerte' : 'normal'; }
+const COULEURS = { normal: '#43a047', alerte: '#fb8c00', critique: '#e53935', perimee: '#9e9e9e' };
+const LIBELLES = { normal: 'Normal', alerte: 'ALERTE', critique: 'CRITIQUE - arrêt conseillé', perimee: 'DONNÉE PÉRIMÉE' };
+
+/* ===================== COUCHE EXPÉRIENCE : modèle 3D ===================== */
+function modele() {
+  let s = '<a-entity id="modele">';
+  const cyl = (p, r, h, c, extra = '') => `<a-cylinder position="${p}" radius="${r}" height="${h}" color="${c}" ${extra}></a-cylinder>`;
+  const box = (p, w, h, d, c, extra = '') => `<a-box position="${p}" width="${w}" height="${h}" depth="${d}" color="${c}" ${extra}></a-box>`;
+  s += box('0 0.04 0', 1.1, 0.08, 0.75, '#37474f');
+  s += box('-0.2 0.14 0', 0.1, 0.14, 0.5, '#455a64') + box('0.2 0.14 0', 0.1, 0.14, 0.5, '#455a64');
+  s += '<a-entity id="moteur">';
+  s += cyl('0 0.42 0', 0.24, 0.6, '#607d8b', 'rotation="0 0 90" class="corps"');
+  for (let i = -3; i <= 3; i++) s += cyl(`${i * 0.065} 0.42 0`, 0.275, 0.022, '#78909c', 'rotation="0 0 90" class="corps"');
+  s += cyl('-0.34 0.42 0', 0.19, 0.08, '#455a64', 'rotation="0 0 90"');
+  s += cyl('-0.45 0.42 0', 0.05, 0.18, '#cfd8dc', 'rotation="0 0 90"');
+  s += box('0 0.72 0', 0.24, 0.1, 0.2, '#455a64');
+  s += cyl('0 0.8 0', 0.04, 0.06, '#263238');
+  s += '<a-sphere id="gyro" position="0 0.86 0" radius="0.055" color="#43a047" material="shader: flat"></a-sphere>';
+  s += cyl('0.33 0.42 0', 0.22, 0.05, '#263238', 'rotation="0 0 90"');
+  s += '<a-entity id="ventilo" position="0.39 0.42 0">';
+  for (let a = 0; a < 180; a += 45) s += box('0 0 0', 0.025, 0.4, 0.05, '#eceff1', `rotation="${a} 0 0"`);
+  s += cyl('0.02 0 0', 0.055, 0.06, '#1565c0', 'rotation="0 0 90"');
+  s += '</a-entity></a-entity>';
+  /* jauge : de 30 à 120 °C, avec les repères d'alerte et critique */
+  const y = T => 0.08 + (T - 30) / 90 * 0.8;
+  s += cyl('0.68 0.48 0', 0.065, 0.8, '#ffffff', 'material="transparent: true; opacity: 0.22"');
+  s += cyl('0.68 0.3 0', 0.045, 0.4, '#43a047', 'id="jauge"');
+  s += box(`0.68 ${y(SEUIL_ALERTE)} 0`, 0.19, 0.012, 0.05, '#fb8c00') + box(`0.68 ${y(SEUIL_CRITIQUE)} 0`, 0.19, 0.012, 0.05, '#e53935');
+  s += '<a-plane id="etiquette" position="0 1.27 0" width="1.3" height="0.65"></a-plane>';
+  for (let i = 0; i < 14; i++) s += `<a-sphere class="fumee" radius="0.06" color="#b0bec5" material="transparent: true; opacity: 0; depthWrite: false" visible="false" segments-width="8" segments-height="6"></a-sphere>`;
+  return s + '</a-entity>';
+}
+
+/* Étiquette dessinée sur un canvas : accents corrects, aucune police à télécharger */
+const toile = document.createElement('canvas'); toile.width = 512; toile.height = 256;
+let texture = null;
+function dessinerEtiquette(n, ligneAge) {
+  const g = toile.getContext('2d');
+  g.fillStyle = '#0c141c'; g.fillRect(0, 0, 512, 256);
+  g.fillStyle = COULEURS[n]; g.fillRect(0, 0, 512, 16);
+  g.textAlign = 'center';
+  g.fillStyle = '#b8c6d3'; g.font = '600 30px system-ui, sans-serif'; g.fillText('MOTEUR M-01', 256, 56);
+  g.fillStyle = COULEURS[n]; g.font = '800 88px system-ui, sans-serif'; g.fillText(etat.temperature.toFixed(1) + ' °C', 256, 143);
+  g.font = '700 32px system-ui, sans-serif'; g.fillText(etat.arret && n === 'normal' ? 'Arrêté - refroidissement' : LIBELLES[n], 256, 192);
+  g.fillStyle = '#b8c6d3'; g.font = '26px system-ui, sans-serif'; g.fillText(ligneAge, 256, 232);
+  const plan = $('etiquette');
+  const maille = plan && plan.getObject3D && plan.getObject3D('mesh');
+  if (!maille) return;
+  if (!texture) {
+    texture = new AFRAME.THREE.CanvasTexture(toile);
+    texture.colorSpace = AFRAME.THREE.SRGBColorSpace;
+    maille.material = new AFRAME.THREE.MeshBasicMaterial({ map: texture, side: AFRAME.THREE.DoubleSide });
+  }
+  texture.needsUpdate = true;
+}
+
+let niveauAffiche = 'normal';
+function rafraichir() {
+  const age = (performance.now() - etat.derniereMaj) / 1000;
+  const perimee = age > AGE_MAX;                               // donnée trop ancienne : on le dit
+  const n = perimee ? 'perimee' : niveau(etat.temperature);
+  niveauAffiche = n;
+  const ligneAge = perimee ? 'dernière mesure il y a ' + age.toFixed(0) + ' s' : 'maj il y a ' + age.toFixed(1) + ' s';
+
+  if (etat.panne && !etat.arret && !perimee) {                 // chronométrage (Tableau 4.4)
+    const d = temps() - etat.tPanne;
+    if (etat.tAlerte === null && etat.temperature >= SEUIL_ALERTE) etat.tAlerte = d;
+    if (etat.tCritique === null && etat.temperature >= SEUIL_CRITIQUE) etat.tCritique = d;
+  }
+  let chrono = '';
+  if (etat.panne) chrono = (etat.arret ? 'Moteur arrêté' : 'Panne : ' + (temps() - etat.tPanne).toFixed(0) + ' s') +
+    (etat.tAlerte !== null ? '<br>Alerte à ' + etat.tAlerte.toFixed(0) + ' s' : '') +
+    (etat.tCritique !== null ? '<br>Critique à ' + etat.tCritique.toFixed(0) + ' s' : '');
+
+  $('tTemp').textContent = etat.temperature.toFixed(1) + ' °C';
+  $('tTemp').style.color = COULEURS[n];
+  $('tEtat').textContent = LIBELLES[n];
+  $('tAge').textContent = ligneAge;
+  $('tChrono').innerHTML = chrono;
+  $('tableau').style.borderColor = COULEURS[n];
+
+  const jauge = $('jauge');
+  if (!jauge) return;
+  const h = Math.max(0.03, Math.min(0.8, (etat.temperature - 30) / 90 * 0.8));
+  jauge.setAttribute('height', h);
+  jauge.setAttribute('position', { x: 0.68, y: 0.08 + h / 2, z: 0 });
+  jauge.setAttribute('color', COULEURS[n]);
+  const teinte = n === 'critique' ? '#b71c1c' : n === 'alerte' ? '#a34700' : '#000000';
+  document.querySelectorAll('.corps').forEach(c => c.setAttribute('material', 'emissive', teinte));
+  dessinerEtiquette(n, ligneAge);
+}
+setInterval(rafraichir, 200);
+
+/* Animations : ventilateur, gyrophare, vibration, fumée */
+let avant = performance.now(), images = 0, debutFps = performance.now(), angle = 0;
+function animer(now) {
+  requestAnimationFrame(animer);
+  const dt = Math.min(0.05, (now - avant) / 1000); avant = now;
+  if (++images && now - debutFps >= 1000) { $('tFps').textContent = Math.round(images * 1000 / (now - debutFps)) + ' images/s'; images = 0; debutFps = now; }
+  const ventilo = $('ventilo'), moteur = $('moteur'), gyro = $('gyro');
+  if (!ventilo || !ventilo.object3D || !moteur.object3D) return;
+  if (!etat.arret) ventilo.object3D.rotation.x += dt * 9;
+  const n = niveauAffiche, chaud = (n === 'alerte' || n === 'critique');
+  const a = n === 'critique' && !etat.arret ? 0.012 : 0;
+  moteur.object3D.position.set((Math.random() - 0.5) * a, (Math.random() - 0.5) * a, 0);
+  const allume = !chaud || Math.floor(now / (n === 'critique' ? 180 : 450)) % 2 === 0;
+  gyro.setAttribute('color', allume ? COULEURS[n] : '#263238');
+  document.querySelectorAll('.fumee').forEach((f, i, tous) => {
+    f.object3D.visible = chaud;
+    if (!chaud) return;
+    const p = (now / 1800 + i / tous.length) % 1;
+    f.object3D.position.set(Math.sin(i * 2.4) * 0.18 * p - 0.12, 0.7 + p * 0.55, Math.cos(i * 2.4) * 0.15 - 0.22);
+    f.object3D.scale.setScalar(0.5 + p * 1.6);
+    const m = f.getObject3D('mesh'); if (m) m.material.opacity = (1 - p) * (n === 'critique' ? 0.7 : 0.35);
+  });
+}
+requestAnimationFrame(animer);
+
+/* ===================== Commandes ===================== */
+let attenteConfirmation = null;
+function libelleArret(t) { $('bArret').textContent = t; }
+function annulerConfirmation() { clearTimeout(attenteConfirmation); attenteConfirmation = null; libelleArret(etat.arret ? 'Redémarrer' : 'Arrêter le moteur'); }
+$('bPanne').onclick = () => {
+  if (etat.panne || etat.arret) return;
+  etat.panne = true; etat.tPanne = temps(); etat.tAlerte = etat.tCritique = null;
+};
+/* Action critique : deux appuis (éviter l'arrêt accidentel) */
+$('bArret').onclick = () => {
+  if (etat.arret) { etat.arret = false; etat.panne = false; annulerConfirmation(); return; }
+  if (attenteConfirmation === null) { libelleArret("Confirmer l'arrêt ?"); attenteConfirmation = setTimeout(annulerConfirmation, 3000); return; }
+  etat.arret = true; annulerConfirmation();
+};
+$('bReseau').onclick = () => {
+  etat.reseauCoupe = !etat.reseauCoupe;
+  $('bReseau').textContent = etat.reseauCoupe ? 'Rétablir le réseau' : 'Couper le réseau';
+};
+$('bReset').onclick = () => {
+  Object.assign(etat, { panne: false, arret: false, reseauCoupe: false, temperature: 60, tAlerte: null, tCritique: null, derniereMaj: performance.now() });
+  $('bReseau').textContent = 'Couper le réseau'; annulerConfirmation();
+};
+/* Marqueur à plat sur la table, ou affiché sur un écran vertical */
+let vertical = false;
+$('bPose').onclick = () => {
+  vertical = !vertical;
+  $('bPose').textContent = vertical ? 'Marqueur : sur écran' : 'Marqueur : à plat';
+  const o = $('modele').object3D;
+  o.rotation.x = vertical ? -Math.PI / 2 : 0;
+  o.position.set(0, 0, vertical ? 0.55 : 0);
+};
+
+/* ===================== Couche XR : démarrage ===================== */
+/* Sur téléphone, la vidéo dépasse de l'écran : la scène 3D doit la recouvrir exactement */
+function recadrer() {
+  const v = $('arjs-video'), sc = document.querySelector('a-scene');
+  if (!v || !sc || !sc.renderer) return;
+  const r = v.getBoundingClientRect(), z = $('scene').getBoundingClientRect();
+  if (!r.width || (Math.abs(r.x - z.x) < 1 && Math.abs(r.y - z.y) < 1 && Math.abs(r.width - z.width) < 1 && Math.abs(r.height - z.height) < 1)) return;
+  Object.assign($('scene').style, { left: r.x + 'px', top: r.y + 'px', width: r.width + 'px', height: r.height + 'px' });
+  sc.resize();
+}
+const charger = src => new Promise((ok, ko) => {
+  const s = document.createElement('script'); s.src = src; s.onload = ok;
+  s.onerror = () => ko(new Error('Impossible de charger ' + src)); document.head.append(s);
+});
+const octets = b64 => Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+const urlLocale = donnees => URL.createObjectURL(new Blob([donnees]));
+
+async function demarrer(ar) {
+  $('accueil').hidden = true; $('app').hidden = false;
+  try {
+    await charger('https://cdn.jsdelivr.net/npm/aframe@1.7.1/dist/aframe-v1.7.1.min.js');
+    if (ar) {
+      await charger('https://cdn.jsdelivr.net/npm/@ar-js-org/ar.js@3.4.8/aframe/build/aframe-ar.js');
+      const camera = urlLocale(octets('AAACgAAAAeBAgwrsW6bUSwAAAAAAAAAAQHQ3KqAAAAAAAAAAAAAAAAAAAAAAAAAAQIL0K3dHyf9AbbNowAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD/wAAAAAAAAAAAAAAAAAAA/uWNa4AAAAL+3lTLAAAAAv17YFWAAAAA/VYLXIAAAAECCe0YgAAAAQIJlMOAAAABAdDcqoAAAAEBts2jAAAAAP+8OmzqkDy4=')), motif = urlLocale(octets('IDIzNCAyMzUgMjQwIDIzMyAyNDAgMjM0IDI0MCAyMzUgMjQwIDIzNyAyNDAgMjM4IDI0MCAyNDAgMjQwIDIzMgogMjI5IDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjI4CiAyMjcgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyMzkKIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MAogMjM2IDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwCiAyMzQgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAKIDIzNiAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MAogMjMxIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwCiAyMjkgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAKIDIyNSAxNDkgMjQwIDI0MCAxODYgMjE2IDIyNSAxNzQgMjQwIDI0MCAyNDAgMjM3IDIzOCAyNDAgMjQwIDI0MAogMTUwIDEwNyAyMzggMjMxICA3NSAyMDggMTE1IDE0NyAyMzggMjI4IDIyMyAyMjYgMjM3IDE4MCAyMjYgMjQwCiAxNTAgIDYyIDE4MSAyMTMgIDYyIDE4NyAxMTMgMTY5IDE5NyAgNzIgIDI5IDIzNyAxMjAgIDUwICA1MyAyMDcKIDE0OSAgNjMgIDQ3ICA3OCAgNTMgMTg0IDExMyAxMDEgMTQyICAgNSAxNTAgMTUwICA0NSAyMTcgMTg2ICA4MwogMTIxICA4NCAyMjAgMjIyICA1OCAxODAgMTIxICA5MiAxMjggMTA5IDIzNyAxMjQgMTU1IDIzMiAxNjEgIDY0CiAxNDkgIDcxIDI0MCAyNDAgIDc2IDIxMCAgOTggMTA5IDEyMiAxMDggMjQwIDEyOSAgNTEgMTE5IDE2MSAxNTUKIDE0OSAxODYgMjQwIDI0MCAgOTggMjE5IDEzNSAxNTIgMjA3IDE5MSAyMzYgMjI3IDE1MiAgNzcgMTc1IDIwOQogMjM1IDIzNSAyNDAgMjMzIDI0MCAyMzQgMjQwIDIzNSAyNDAgMjM2IDI0MCAyMzggMjQwIDI0MCAyNDAgMjQwCiAyMjkgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAKIDIyNyAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MAogMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwCiAyMzYgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAKIDIzNCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MAogMjM2IDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwCiAyMzIgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAKIDIyOSAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MAogMjI1IDE1NiAyNDAgMjQwIDE4NiAyMTYgMjI1IDE4NiAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwCiAxNTAgMTE3IDI0MCAyMzEgIDcyIDIwNiAxMTUgMTYyIDI0MCAyMzIgMjIzIDIzNyAyNDAgMTgwIDIyNiAyNDAKIDE1MCAgNzQgMTg3IDIxMyAgNTEgMTg0IDEwMyAxNjggMTk3ICA3OCAgMjkgMjM3IDEyMCAgNTAgIDUzIDIxNgogMTQ0ICA3NyAgNTEgIDc0ICA2MSAxODQgMTA2IDEwMSAxNDIgICA1IDE1MCAxNTIgIDUyIDIxNyAxODYgIDg1CiAxMTcgIDg5IDIxOSAyMTkgIDY1IDE4NCAxMjEgIDkyIDEyOCAxMDAgMjM2IDEyNSAxNTYgMjQwIDE3MCAgNzMKIDE0OCAgNzEgMjQwIDI0MCAgNzYgMjEwIDEwOSAxMDkgMTIxICA5OSAyNDAgMTM3ICA1MSAxMjAgMTY2IDE2NAogMTQwIDE4NiAyNDAgMjQwICA5OCAyMjAgMTUwIDE1NiAyMDcgMTkyIDIzNiAyMzAgMTUyICA3NyAxNzYgMjEyCiAyMzQgMjM1IDI0MCAyMzMgMjQwIDIzNCAyNDAgMjM1IDI0MCAyMzYgMjQwIDIzOCAyNDAgMjQwIDI0MCAyMzMKIDIyOSAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDIzOQogMjI3IDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwCiAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAKIDIzNCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MAogMjMyIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwCiAyMzUgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAKIDIzMiAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MAogMjI4IDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwCiAyMjUgMTU2IDI0MCAyNDAgMTgyIDIxMiAyMjUgMTgwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAKIDE1MCAxMTYgMjM4IDIyOCAgNjYgMjA1IDExNSAxNTEgMjM4IDIzNiAyMjUgMjQwIDI0MCAxODAgMjI2IDI0MAogMTU2ICA4NCAxODYgMjExICA0NyAxODQgMTA5IDE3MCAyMDAgIDkyICAzMCAyNDAgMTIwICA1MCAgNTMgMjE2CiAxNDcgIDgzICA1MSAgNzMgIDUwIDE4NCAxMDYgMTEwIDE0OCAgMTcgMTUxIDE1MCAgNDUgMjE3IDE4NiAgODUKIDEyNyAgOTggMjE5IDIxOSAgNTggMTc5IDEwOSAxMDEgMTI4IDEwNyAyMzcgMTI1IDE1NSAyNDAgMTYzICA3MgogMTU1ICA4NiAyNDAgMjQwICA3NiAyMDEgIDg1IDEwOCAxMjEgIDk1IDIzMiAxMzcgIDUxIDExOCAxNTMgMTU1CiAxNDkgMTg5IDI0MCAyNDAgIDk4IDIyMCAxNDEgMTU0IDIwNiAxNzggMjM1IDIzMCAxNTIgIDc3IDE3NSAyMDkKCiAyMzIgMjI4IDIzOSAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDIwNyAgODMgIDY0IDE1NSAyMDkKIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyMjYgIDUzIDE4NiAxNjEgMTYxIDE3NQogMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDE4MCAgNTAgMjE3IDIzMiAxMTkgIDc3CiAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyMzggMjM3IDEyMCAgNDUgMTU1ICA1MSAxNTIKIDIzOCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDIzNyAyMjYgMjM3IDE1MCAxMjQgMTI5IDIyNwogMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDIyMyAgMjkgMTUwIDIzNyAyNDAgMjM2CiAyMzcgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjI4ICA3MiAgIDUgMTA5IDEwOCAxOTEKIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyMzggMTk3IDE0MiAxMjggMTIyIDIwNwogMjM1IDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMTc0IDE0NyAxNjkgMTAxICA5MiAxMDkgMTUyCiAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyMjUgMTE1IDExMyAxMTMgMTIxICA5OCAxMzUKIDIzNCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDIxNiAyMDggMTg3IDE4NCAxODAgMjEwIDIxOQogMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMTg2ICA3NSAgNjIgIDUzICA1OCAgNzYgIDk4CiAyMzMgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjMxIDIxMyAgNzggMjIyIDI0MCAyNDAKIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyMzggMTgxICA0NyAyMjAgMjQwIDI0MAogMjM1IDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMTQ5IDEwNyAgNjIgIDYzICA4NCAgNzEgMTg2CiAyMzQgMjI5IDIyNyAyNDAgMjM2IDIzNCAyMzYgMjMxIDIyOSAyMjUgMTUwIDE1MCAxNDkgMTIxIDE0OSAxNDkKIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjE2ICA4NSAgNzMgMTY0IDIxMgogMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDIyNiAgNTMgMTg2IDE3MCAxNjYgMTc2CiAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMTgwICA1MCAyMTcgMjQwIDEyMCAgNzcKIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMTIwICA1MiAxNTYgIDUxIDE1MgogMjM4IDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDIzNyAyMzcgMTUyIDEyNSAxMzcgMjMwCiAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjIzICAyOSAxNTAgMjM2IDI0MCAyMzYKIDIzNiAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyMzIgIDc4ICAgNSAxMDAgIDk5IDE5MgogMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAxOTcgMTQyIDEyOCAxMjEgMjA3CiAyMzUgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAxODYgMTYyIDE2OCAxMDEgIDkyIDEwOSAxNTYKIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDIyNSAxMTUgMTAzIDEwNiAxMjEgMTA5IDE1MAogMjM0IDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjE2IDIwNiAxODQgMTg0IDE4NCAyMTAgMjIwCiAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAxODYgIDcyICA1MSAgNjEgIDY1ICA3NiAgOTgKIDIzMyAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyMzEgMjEzICA3NCAyMTkgMjQwIDI0MAogMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAxODcgIDUxIDIxOSAyNDAgMjQwCiAyMzUgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAxNTYgMTE3ICA3NCAgNzcgIDg5ICA3MSAxODYKIDIzNSAyMjkgMjI3IDI0MCAyMzYgMjM0IDIzNiAyMzIgMjI5IDIyNSAxNTAgMTUwIDE0NCAxMTcgMTQ4IDE0MAogMjMzIDIzOSAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyMTYgIDg1ICA3MiAxNTUgMjA5CiAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjI2ICA1MyAxODYgMTYzIDE1MyAxNzUKIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAxODAgIDUwIDIxNyAyNDAgMTE4ICA3NwogMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAxMjAgIDQ1IDE1NSAgNTEgMTUyCiAyMzggMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAxNTAgMTI1IDEzNyAyMzAKIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyMjUgIDMwIDE1MSAyMzcgMjMyIDIzNQogMjM2IDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDIzNiAgOTIgIDE3IDEwNyAgOTUgMTc4CiAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjM4IDIwMCAxNDggMTI4IDEyMSAyMDYKIDIzNSAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDE4MCAxNTEgMTcwIDExMCAxMDEgMTA4IDE1NAogMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjI1IDExNSAxMDkgMTA2IDEwOSAgODUgMTQxCiAyMzQgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyMTIgMjA1IDE4NCAxODQgMTc5IDIwMSAyMjAKIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDE4MiAgNjYgIDQ3ICA1MCAgNTggIDc2ICA5OAogMjMzIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDIyOCAyMTEgIDczIDIxOSAyNDAgMjQwCiAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjM4IDE4NiAgNTEgMjE5IDI0MCAyNDAKIDIzNSAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDE1NiAxMTYgIDg0ICA4MyAgOTggIDg2IDE4OQogMjM0IDIyOSAyMjcgMjQwIDIzNCAyMzIgMjM1IDIzMiAyMjggMjI1IDE1MCAxNTYgMTQ3IDEyNyAxNTUgMTQ5CgogMjA5IDE3NSAgNzcgMTUyIDIyNyAyMzYgMTkxIDIwNyAxNTIgMTM1IDIxOSAgOTggMjQwIDI0MCAxODYgMTQ5CiAxNTUgMTYxIDExOSAgNTEgMTI5IDI0MCAxMDggMTIyIDEwOSAgOTggMjEwICA3NiAyNDAgMjQwICA3MSAxNDkKICA2NCAxNjEgMjMyIDE1NSAxMjQgMjM3IDEwOSAxMjggIDkyIDEyMSAxODAgIDU4IDIyMiAyMjAgIDg0IDEyMQogIDgzIDE4NiAyMTcgIDQ1IDE1MCAxNTAgICA1IDE0MiAxMDEgMTEzIDE4NCAgNTMgIDc4ICA0NyAgNjMgMTQ5CiAyMDcgIDUzICA1MCAxMjAgMjM3ICAyOSAgNzIgMTk3IDE2OSAxMTMgMTg3ICA2MiAyMTMgMTgxICA2MiAxNTAKIDI0MCAyMjYgMTgwIDIzNyAyMjYgMjIzIDIyOCAyMzggMTQ3IDExNSAyMDggIDc1IDIzMSAyMzggMTA3IDE1MAogMjQwIDI0MCAyNDAgMjM4IDIzNyAyNDAgMjQwIDI0MCAxNzQgMjI1IDIxNiAxODYgMjQwIDI0MCAxNDkgMjI1CiAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyMjkKIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDIzMQogMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjM2CiAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyMzQKIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDIzNgogMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwCiAyMzkgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyMjcKIDIyOCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDIyOQogMjMyIDI0MCAyNDAgMjQwIDIzOCAyNDAgMjM3IDI0MCAyMzUgMjQwIDIzNCAyNDAgMjMzIDI0MCAyMzUgMjM0CiAyMTIgMTc2ICA3NyAxNTIgMjMwIDIzNiAxOTIgMjA3IDE1NiAxNTAgMjIwICA5OCAyNDAgMjQwIDE4NiAxNDAKIDE2NCAxNjYgMTIwICA1MSAxMzcgMjQwICA5OSAxMjEgMTA5IDEwOSAyMTAgIDc2IDI0MCAyNDAgIDcxIDE0OAogIDczIDE3MCAyNDAgMTU2IDEyNSAyMzYgMTAwIDEyOCAgOTIgMTIxIDE4NCAgNjUgMjE5IDIxOSAgODkgMTE3CiAgODUgMTg2IDIxNyAgNTIgMTUyIDE1MCAgIDUgMTQyIDEwMSAxMDYgMTg0ICA2MSAgNzQgIDUxICA3NyAxNDQKIDIxNiAgNTMgIDUwIDEyMCAyMzcgIDI5ICA3OCAxOTcgMTY4IDEwMyAxODQgIDUxIDIxMyAxODcgIDc0IDE1MAogMjQwIDIyNiAxODAgMjQwIDIzNyAyMjMgMjMyIDI0MCAxNjIgMTE1IDIwNiAgNzIgMjMxIDI0MCAxMTcgMTUwCiAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDE4NiAyMjUgMjE2IDE4NiAyNDAgMjQwIDE1NiAyMjUKIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDIyOQogMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjMyCiAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyMzYKIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDIzNAogMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjM2CiAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAKIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDIyNwogMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjI5CiAyNDAgMjQwIDI0MCAyNDAgMjM4IDI0MCAyMzYgMjQwIDIzNSAyNDAgMjM0IDI0MCAyMzMgMjQwIDIzNSAyMzUKIDIwOSAxNzUgIDc3IDE1MiAyMzAgMjM1IDE3OCAyMDYgMTU0IDE0MSAyMjAgIDk4IDI0MCAyNDAgMTg5IDE0OQogMTU1IDE1MyAxMTggIDUxIDEzNyAyMzIgIDk1IDEyMSAxMDggIDg1IDIwMSAgNzYgMjQwIDI0MCAgODYgMTU1CiAgNzIgMTYzIDI0MCAxNTUgMTI1IDIzNyAxMDcgMTI4IDEwMSAxMDkgMTc5ICA1OCAyMTkgMjE5ICA5OCAxMjcKICA4NSAxODYgMjE3ICA0NSAxNTAgMTUxICAxNyAxNDggMTEwIDEwNiAxODQgIDUwICA3MyAgNTEgIDgzIDE0NwogMjE2ICA1MyAgNTAgMTIwIDI0MCAgMzAgIDkyIDIwMCAxNzAgMTA5IDE4NCAgNDcgMjExIDE4NiAgODQgMTU2CiAyNDAgMjI2IDE4MCAyNDAgMjQwIDIyNSAyMzYgMjM4IDE1MSAxMTUgMjA1ICA2NiAyMjggMjM4IDExNiAxNTAKIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMTgwIDIyNSAyMTIgMTgyIDI0MCAyNDAgMTU2IDIyNQogMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjI4CiAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyMzIKIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDIzNQogMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjMyCiAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyMzQKIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MAogMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjI3CiAyMzkgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyMjkKIDIzMyAyNDAgMjQwIDI0MCAyMzggMjQwIDIzNiAyNDAgMjM1IDI0MCAyMzQgMjQwIDIzMyAyNDAgMjM1IDIzNAoKIDE0OSAxNDkgMTIxIDE0OSAxNTAgMTUwIDIyNSAyMjkgMjMxIDIzNiAyMzQgMjM2IDI0MCAyMjcgMjI5IDIzNAogMTg2ICA3MSAgODQgIDYzICA2MiAxMDcgMTQ5IDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjM1CiAyNDAgMjQwIDIyMCAgNDcgMTgxIDIzOCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAKIDI0MCAyNDAgMjIyICA3OCAyMTMgMjMxIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDIzMwogIDk4ICA3NiAgNTggIDUzICA2MiAgNzUgMTg2IDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwCiAyMTkgMjEwIDE4MCAxODQgMTg3IDIwOCAyMTYgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyMzQKIDEzNSAgOTggMTIxIDExMyAxMTMgMTE1IDIyNSAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MAogMTUyIDEwOSAgOTIgMTAxIDE2OSAxNDcgMTc0IDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjM1CiAyMDcgMTIyIDEyOCAxNDIgMTk3IDIzOCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAKIDE5MSAxMDggMTA5ICAgNSAgNzIgMjI4IDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDIzNwogMjM2IDI0MCAyMzcgMTUwICAyOSAyMjMgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwCiAyMjcgMTI5IDEyNCAxNTAgMjM3IDIyNiAyMzcgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyMzgKIDE1MiAgNTEgMTU1ICA0NSAxMjAgMjM3IDIzOCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MAogIDc3IDExOSAyMzIgMjE3ICA1MCAxODAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwCiAxNzUgMTYxIDE2MSAxODYgIDUzIDIyNiAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAKIDIwOSAxNTUgIDY0ICA4MyAyMDcgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyMzkgMjI4IDIzMgogMTQwIDE0OCAxMTcgMTQ0IDE1MCAxNTAgMjI1IDIyOSAyMzIgMjM2IDIzNCAyMzYgMjQwIDIyNyAyMjkgMjM1CiAxODYgIDcxICA4OSAgNzcgIDc0IDExNyAxNTYgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyMzUKIDI0MCAyNDAgMjE5ICA1MSAxODcgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MAogMjQwIDI0MCAyMTkgIDc0IDIxMyAyMzEgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjMzCiAgOTggIDc2ICA2NSAgNjEgIDUxICA3MiAxODYgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAKIDIyMCAyMTAgMTg0IDE4NCAxODQgMjA2IDIxNiAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDIzNAogMTUwIDEwOSAxMjEgMTA2IDEwMyAxMTUgMjI1IDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwCiAxNTYgMTA5ICA5MiAxMDEgMTY4IDE2MiAxODYgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyMzUKIDIwNyAxMjEgMTI4IDE0MiAxOTcgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MAogMTkyICA5OSAxMDAgICA1ICA3OCAyMzIgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjM2CiAyMzYgMjQwIDIzNiAxNTAgIDI5IDIyMyAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAKIDIzMCAxMzcgMTI1IDE1MiAyMzcgMjM3IDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDIzOAogMTUyICA1MSAxNTYgIDUyIDEyMCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwCiAgNzcgMTIwIDI0MCAyMTcgIDUwIDE4MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAKIDE3NiAxNjYgMTcwIDE4NiAgNTMgMjI2IDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MAogMjEyIDE2NCAgNzMgIDg1IDIxNiAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwCiAxNDkgMTU1IDEyNyAxNDcgMTU2IDE1MCAyMjUgMjI4IDIzMiAyMzUgMjMyIDIzNCAyNDAgMjI3IDIyOSAyMzQKIDE4OSAgODYgIDk4ICA4MyAgODQgMTE2IDE1NiAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDIzNQogMjQwIDI0MCAyMTkgIDUxIDE4NiAyMzggMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwCiAyNDAgMjQwIDIxOSAgNzMgMjExIDIyOCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyMzMKICA5OCAgNzYgIDU4ICA1MCAgNDcgIDY2IDE4MiAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MAogMjIwIDIwMSAxNzkgMTg0IDE4NCAyMDUgMjEyIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjM0CiAxNDEgIDg1IDEwOSAxMDYgMTA5IDExNSAyMjUgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAKIDE1NCAxMDggMTAxIDExMCAxNzAgMTUxIDE4MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDIzNQogMjA2IDEyMSAxMjggMTQ4IDIwMCAyMzggMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwCiAxNzggIDk1IDEwNyAgMTcgIDkyIDIzNiAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyMzYKIDIzNSAyMzIgMjM3IDE1MSAgMzAgMjI1IDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MAogMjMwIDEzNyAxMjUgMTUwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjM4CiAxNTIgIDUxIDE1NSAgNDUgMTIwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAKICA3NyAxMTggMjQwIDIxNyAgNTAgMTgwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MAogMTc1IDE1MyAxNjMgMTg2ICA1MyAyMjYgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwCiAyMDkgMTU1ICA3MiAgODUgMjE2IDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDI0MCAyNDAgMjQwIDIzOSAyMzMKCg=='));
+      $('scene').innerHTML = `
+        <a-scene embedded vr-mode-ui="enabled: false" xr-mode-ui="enabled: false" loading-screen="enabled: false"
+                 renderer="logarithmicDepthBuffer: true; antialias: true; alpha: true"
+                 arjs="sourceType: webcam; debugUIEnabled: false; trackingMethod: best; cameraParametersUrl: ${camera};">
+          <a-marker id="marqueur" type="pattern" url="${motif}" emitevents="true"
+                    smooth="true" smoothCount="5" smoothTolerance="0.01" smoothThreshold="2">${modele()}</a-marker>
+          <a-entity camera></a-entity>
+        </a-scene>`;
+      $('bandeau').textContent = 'Visez le marqueur Hiro (autorisez la caméra).';
+      $('tableau').hidden = true;                      // rien tant que l'alignement n'est pas sûr
+      $('marqueur').addEventListener('markerFound', () => {
+        $('tableau').hidden = false; $('bandeau').textContent = 'Marqueur détecté : jumeau actif.';
+      });
+      $('marqueur').addEventListener('markerLost', () => {
+        $('tableau').hidden = true; $('bandeau').textContent = 'Alignement perdu : annotations masquées.';
+      });
+      setInterval(recadrer, 500);
+      addEventListener('camera-error', () => $('bandeau').textContent = 'Caméra refusée : autorisez-la, ou utilisez la démo 3D.');
+    } else {
+      $('bPose').hidden = true;
+      $('bandeau').textContent = 'Démo 3D sans caméra : glissez pour tourner.';
+      $('scene').innerHTML = `
+        <a-scene embedded vr-mode-ui="enabled: false" xr-mode-ui="enabled: false" loading-screen="enabled: false">
+          <a-sky color="#1b2a38"></a-sky>
+          <a-entity id="socle3D" rotation="0 -25 0">${modele()}</a-entity>
+          <a-entity id="oeil" camera="fov: 60" position="0 1.05 2.5" rotation="-8 0 0"></a-entity>
+        </a-scene>`;
+      $('scene').style.cssText = 'position:fixed;inset:0;touch-action:none';
+      let x = null;
+      $('scene').onpointerdown = e => x = e.clientX;
+      addEventListener('pointerup', () => x = null);
+      addEventListener('pointermove', e => { if (x === null) return; $('socle3D').object3D.rotation.y += (e.clientX - x) * 0.01; x = e.clientX; });
+      const cadrer = () => { const o = $('oeil'); if (o) o.setAttribute('position', { x: 0, y: 1.05, z: innerHeight > innerWidth ? 3.6 : 2.5 }); };
+      addEventListener('resize', cadrer); setTimeout(cadrer, 300);
+    }
+  } catch (e) { $('bandeau').textContent = e.message + ' (vérifiez la connexion).'; }
+}
+$('goAR').onclick = () => demarrer(true);
+$('go3D').onclick = () => demarrer(false);
+$('goMarqueur').onclick = () => { $('accueil').hidden = true; $('affiche').hidden = false; };
+</script>
+</body>
+</html>
